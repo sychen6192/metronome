@@ -8,6 +8,17 @@ function compare(all: readonly Click[], period: number) {
   return { worst: Math.max(...off), missing: Math.round(steps.at(-1)!) - (all.length - 1), latest: Math.max(...all.map(({ when, now }) => now - when)) }
 }
 
+/** Where clicks are missing, and how far the audio clock and the page's own moved on meanwhile. */
+function gaps(all: readonly Click[], period: number): string {
+  const s = (seconds: number) => seconds.toFixed(3)
+  return all
+    .slice(1)
+    .map((click, i) => ({ click, last: all[i]! }))
+    .filter(({ click, last }) => click.when - last.when > period * 1.5)
+    .map(({ click, last }) => `${s(last.when)} to ${s(click.when)}: handed over at ${s(last.now)} and ${s(click.now)}, ${s(click.page - last.page)} s apart for the page`)
+    .join('; ')
+}
+
 test.describe('timing', () => {
   for (const { name, settings, period } of [
     { name: 'quarters at 120', settings: { bpm: 120 }, period: 0.5 },
@@ -29,9 +40,10 @@ test.describe('timing', () => {
             while (performance.now() < end);
           })
         }
-        const { worst, missing, latest } = compare(await clicks(page), period)
+        const all = await clicks(page)
+        const { worst, missing, latest } = compare(all, period)
         expect(worst).toBeLessThan(1e-6)
-        expect(missing).toBe(0)
+        expect(missing, `clicks left out: ${gaps(all, period)}`).toBe(0)
         expect(latest, 'handed over before it was due').toBeLessThan(0)
       })
     })

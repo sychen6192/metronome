@@ -199,6 +199,7 @@ test.describe('with room for one more', () => {
     await page.goto(`./#pieces=${Buffer.from(JSON.stringify([1, ...rows])).toString('base64url')}`)
     await toast(page).getByRole('button', { name: '加入' }).click()
     await expect(toast(page)).toContainText('已加入 1／3 首，最多存 200 首曲目')
+    await expect(piece(page, /^A/)).toBeInViewport()
     await page.goto(`./#pieces=${Buffer.from(JSON.stringify([1, ...rows.slice(1)])).toString('base64url')}`)
     await toast(page).getByRole('button', { name: '加入' }).click()
     await expect(toast(page)).toContainText('最多存 200 首曲目')

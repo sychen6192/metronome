@@ -13,6 +13,9 @@ export function setupPwa(installButton: HTMLButtonElement, isPlaying: () => bool
   // Updates wait for the user to press "Reload" so a new version never interrupts playback.
   let reloadRequested = false
   let registration: ServiceWorkerRegistration | undefined
+  /** Whether a version is installed and at work, so that the next one is an update. */
+  let inPlace = false
+  if ('serviceWorker' in navigator) void navigator.serviceWorker.ready.then(() => (inPlace = true))
   const takeUpdate = () => {
     const next = registration?.waiting
     if (!next) return window.location.reload() // another window has already let it in
@@ -27,11 +30,12 @@ export function setupPwa(installButton: HTMLButtonElement, isPlaying: () => bool
     void updateServiceWorker(true)
   }
   const updateServiceWorker = registerSW({
-    async onNeedRefresh() {
+    onNeedRefresh() {
       // Opened again while the first visit was still being set up, that very version is reported
-      // as a new one. An update is one that waits for another to let go.
-      const found = await navigator.serviceWorker.getRegistration()
-      if (found?.active && found.waiting) showToast('updateAvailable', { label: 'reload', run: takeUpdate }, { waits: true })
+      // as a new one. (Whether it waits doesn't tell: where no page is run by the old version yet,
+      // a real update takes over at once.)
+      if (!inPlace && !navigator.serviceWorker.controller) return
+      showToast('updateAvailable', { label: 'reload', run: takeUpdate }, { waits: true })
     },
     // The new version took over. That also happens when "Reload" was pressed in another window
     // of the app, so only reload here if this window asked for it or isn't playing.

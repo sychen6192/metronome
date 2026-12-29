@@ -1,9 +1,10 @@
 import { expect, test as base, type Page } from '@playwright/test'
 
-/** A click handed to the audio clock: when it is due, and the clock's time as it was handed over. */
+/** A click handed to the audio clock: when it is due, and the clock's and the page's time (s) as it was handed over. */
 export interface Click {
   when: number
   now: number
+  page: number
 }
 
 declare global {
@@ -28,7 +29,11 @@ export const test = base.extend<Fixtures>({
   stored: [{}, { option: true }],
   page: async ({ page, stored, baseURL }, use) => {
     const problems: string[] = []
-    page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`))
+    page.on('pageerror', (error) => {
+      // WebKit's word for a service worker's download cut off because the page was left.
+      if (/\/sw\.js due to access control checks\.$/.test(error.message)) return
+      problems.push(`uncaught: ${error.message}`)
+    })
     page.on('console', (message) => {
       if (message.type() === 'error') problems.push(`console: ${message.text()}`)
     })
@@ -66,7 +71,7 @@ function watch(): void {
   AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
     window.audio = this.context
     // Not the single silent sample that unlocks the sound on old iPhones.
-    if (this.buffer!.length > 1) window.clicks.push({ when, now: this.context.currentTime })
+    if (this.buffer!.length > 1) window.clicks.push({ when, now: this.context.currentTime, page: performance.now() / 1000 })
     start.call(this, when, ...rest)
   }
   window.shared = []

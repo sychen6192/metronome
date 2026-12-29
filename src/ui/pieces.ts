@@ -438,6 +438,7 @@ export class PieceList {
     else if (n === 0) showToast('piecesKnown')
     else if (n === 1) showToast('pieceAdded')
     else showToast('piecesAdded', undefined, { vars: { n } })
-    this.list.scrollIntoView({ block: 'center' })
+    // The added ones are the last; those that were there already can be anywhere.
+    ;(n > 0 ? this.list.lastElementChild : this.list)?.scrollIntoView({ block: 'center' })
   }
 }
