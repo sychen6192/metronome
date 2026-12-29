@@ -17,6 +17,11 @@ export interface ToastOptions {
   vars?: Record<string, string | number>
   /** Goes by itself after this many ms, action and all (an undo nobody needed). */
   expires?: number
+  /**
+   * Nothing the user has just done, and in no hurry: it waits its turn under what is showing, so it
+   * never takes the place of an answer being read or of a button about to be pressed.
+   */
+  waits?: boolean
 }
 
 interface Toast extends ToastOptions {
@@ -31,8 +36,8 @@ const closeButton = document.getElementById('toast-close') as HTMLButtonElement
 
 /**
  * Toasts with an action (e.g. "Reload" for an update) stay until used or dismissed, unless they say
- * when they expire, and are never lost: a newer one shows on top and the older one returns
- * afterwards. A plain message shows over them for a few seconds, unless one that needs the user
+ * when they expire, and are never lost: a newer one shows on top (unless it `waits`) and the older
+ * one returns afterwards. A plain message shows over them for a few seconds, unless one that needs the user
  * arrives after it.
  */
 const persistent: Toast[] = []
@@ -59,12 +64,14 @@ actionButton.addEventListener('click', () => {
 })
 
 export function showToast(message: MessageKey, action?: ToastAction, options: ToastOptions = {}): void {
+  if (options.waits && !action && !toast.hidden) return // a mere note isn't worth keeping for later
   if (action || options.sticky) {
-    clearTransient()
+    if (!options.waits) clearTransient()
     // The same message again replaces the first, except where each is about something of its own (an undo).
     if (options.expires === undefined) dismissToast(message)
     const item: Toast = { message, action, ...options }
-    persistent.push(item)
+    if (options.waits) persistent.unshift(item)
+    else persistent.push(item)
     if (options.expires !== undefined) window.setTimeout(expire, options.expires, item)
   } else {
     clearTransient()
@@ -87,11 +94,6 @@ function expire(item: Toast): void {
   }
   persistent.splice(index, 1)
   render()
-}
-
-/** Whether a toast is waiting for the user to act on it or close it. */
-export function actionPending(): boolean {
-  return persistent.length > 0
 }
 
 /** Remove a persistent toast once it no longer applies (e.g. playback restarted). */

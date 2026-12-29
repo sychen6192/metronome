@@ -1,5 +1,5 @@
 import { registerSW } from 'virtual:pwa-register'
-import { actionPending, showToast } from '../ui/toast'
+import { showToast } from '../ui/toast'
 
 /** Chromium-only event, not in the TypeScript DOM library. */
 interface BeforeInstallPromptEvent extends Event {
@@ -27,8 +27,11 @@ export function setupPwa(installButton: HTMLButtonElement, isPlaying: () => bool
     void updateServiceWorker(true)
   }
   const updateServiceWorker = registerSW({
-    onNeedRefresh() {
-      showToast('updateAvailable', { label: 'reload', run: takeUpdate })
+    async onNeedRefresh() {
+      // Opened again while the first visit was still being set up, that very version is reported
+      // as a new one. An update is one that waits for another to let go.
+      const found = await navigator.serviceWorker.getRegistration()
+      if (found?.active && found.waiting) showToast('updateAvailable', { label: 'reload', run: takeUpdate }, { waits: true })
     },
     // The new version took over. That also happens when "Reload" was pressed in another window
     // of the app, so only reload here if this window asked for it or isn't playing.
@@ -36,13 +39,11 @@ export function setupPwa(installButton: HTMLButtonElement, isPlaying: () => bool
       if (reloadRequested || !isPlaying()) {
         window.location.reload()
       } else {
-        showToast('updateAvailable', { label: 'reload', run: () => window.location.reload() })
+        showToast('updateAvailable', { label: 'reload', run: () => window.location.reload() }, { waits: true })
       }
     },
     onOfflineReady() {
-      // On a first visit this can arrive while a choice is on screen (the page in the other
-      // language); the choice matters more than this note, so the note isn't shown over it.
-      if (!actionPending()) showToast('offlineReady')
+      showToast('offlineReady', undefined, { waits: true })
     },
     onRegisteredSW(_url, registered) {
       registration = registered

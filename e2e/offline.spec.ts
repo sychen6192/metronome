@@ -55,6 +55,31 @@ test('works without a connection once it has been open', async ({ page, site }) 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy and licences')
 })
 
+test('never takes a first visit for a new version, however often it is opened again', async ({ page }) => {
+  for (let i = 0; i < 6; i++) {
+    await page.goto('./')
+    await page.waitForTimeout(100 * i)
+  }
+  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active)
+  await expect(toast(page)).not.toContainText('有新版本可用')
+})
+
+test('lets a new version wait its turn under what is being answered', async ({ page, site }) => {
+  await page.goto('./')
+  await expect(toast(page)).toContainText('已可離線使用', { timeout: 15_000 })
+  const shared = Buffer.from(JSON.stringify([1, ['Gigue', 72, 2, 'd', '3', 'an']])).toString('base64url')
+  await page.goto(`./#pieces=${shared}`)
+  await expect(toast(page)).toContainText('收到曲目「Gigue」')
+  await site.publish('next')
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.update())
+  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.waiting)
+  await page.waitForTimeout(500)
+  await expect(toast(page)).toContainText('收到曲目「Gigue」')
+  await toast(page).getByRole('button', { name: '加入' }).click()
+  await expect(toast(page)).toContainText('已加入曲目清單')
+  await expect(toast(page)).toContainText('有新版本可用')
+})
+
 // On the first visit the page isn't run by the service worker yet; on later ones it is.
 for (const visit of ['first', 'second'] as const) {
   test(`plays on while a new version waits, and takes it when told to: ${visit} visit`, async ({ page, site }) => {
