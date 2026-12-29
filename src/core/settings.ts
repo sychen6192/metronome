@@ -1,8 +1,8 @@
+import { BEAT_UNITS, meterAccents, subdivisionsOf, type BeatUnit, type Meter } from './meter'
 import {
   ACCENTS,
   MAX_BEATS,
   MIN_BEATS,
-  SUBDIVISIONS,
   defaultAccents,
   resizeAccents,
   type Accent,
@@ -28,8 +28,10 @@ export interface TrainerSettings {
 }
 
 export interface Settings {
+  /** Beats a minute, each a `beatUnit`. */
   bpm: number
   beatsPerBar: number
+  beatUnit: BeatUnit
   subdivision: Subdivision
   accents: Accent[]
   sound: SoundId
@@ -45,6 +47,7 @@ export function defaultSettings(): Settings {
   return {
     bpm: DEFAULT_BPM,
     beatsPerBar: 4,
+    beatUnit: 'quarter',
     subdivision: 'quarter',
     accents: defaultAccents(4),
     sound: 'click',
@@ -54,7 +57,7 @@ export function defaultSettings(): Settings {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -72,13 +75,16 @@ export function sanitizeSettings(raw: unknown): Settings {
   const defaults = defaultSettings()
   if (!isRecord(raw)) return defaults
 
-  const beatsPerBar = integer(raw.beatsPerBar, MIN_BEATS, MAX_BEATS, defaults.beatsPerBar)
+  const meter: Meter = {
+    beatsPerBar: integer(raw.beatsPerBar, MIN_BEATS, MAX_BEATS, defaults.beatsPerBar),
+    beatUnit: oneOf(BEAT_UNITS, raw.beatUnit, defaults.beatUnit),
+  }
   const accents = Array.isArray(raw.accents)
     ? resizeAccents(
         raw.accents.map((accent) => oneOf(ACCENTS, accent, 'normal')),
-        beatsPerBar,
+        meter.beatsPerBar,
       )
-    : defaultAccents(beatsPerBar)
+    : meterAccents(meter)
   const volume =
     typeof raw.volume === 'number' && Number.isFinite(raw.volume)
       ? Math.min(1, Math.max(0, raw.volume))
@@ -87,8 +93,8 @@ export function sanitizeSettings(raw: unknown): Settings {
 
   return {
     bpm: typeof raw.bpm === 'number' ? clampBpm(raw.bpm) : defaults.bpm,
-    beatsPerBar,
-    subdivision: oneOf(SUBDIVISIONS, raw.subdivision, defaults.subdivision),
+    ...meter,
+    subdivision: oneOf(subdivisionsOf(meter.beatUnit), raw.subdivision, defaults.subdivision),
     accents,
     sound: oneOf(SOUNDS, raw.sound, defaults.sound),
     volume,

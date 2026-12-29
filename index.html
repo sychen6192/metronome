@@ -13,9 +13,21 @@
     <link rel="icon" href="/pwa-192x192.png" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <meta name="apple-mobile-web-app-title" content="節拍器" />
+    <!-- The tempo is set in this face and waits for it (font-display: block): fetch it with the page. -->
+    <link rel="preload" href="/src/fonts/metronome-engraved.woff2" as="font" type="font/woff2" crossorigin />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
+    <!-- Status messages, never part of a search result snippet. First in the page: a toast lies
+         over the header row, so its buttons come before the header's for the keyboard. -->
+    <div id="toast" class="toast" role="status" data-nosnippet hidden>
+      <span id="toast-text"></span>
+      <button id="toast-action" class="toast-action" type="button" hidden></button>
+      <button id="toast-close" class="toast-close" type="button" data-i18n-label="dismiss" aria-label="關閉">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+    </div>
+
     <div class="app">
       <header class="topbar">
         <h1 class="brand">
@@ -35,18 +47,24 @@
       </header>
 
       <main class="layout">
+        <noscript><p class="notice" data-nosnippet data-i18n="noScript">節拍器要有 JavaScript 才能運作，請在瀏覽器設定裡開啟。</p></noscript>
+
         <section class="stage">
-          <figure class="pattern-figure">
+          <figure class="pattern-figure" data-i18n-label="pattern" aria-label="拍式圖：指揮棒依拍子移動">
             <div id="pattern" class="pattern">
               <div id="beat-buttons" class="beat-buttons" role="group" data-i18n-label="beatsGroup" aria-label="小節拍點"></div>
             </div>
             <figcaption class="caption">
-              <span class="meter" role="group" data-i18n-label="beats" aria-label="拍數">
+              <span class="meter" role="group" data-i18n-label="meter" aria-label="拍號">
                 <button id="fewer-beats" class="step small" type="button" data-i18n-label="fewerBeats" aria-label="減少拍數">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
                 </button>
-                <span class="time-signature" aria-hidden="true"><span id="caption-beats">4</span><span>4</span></span>
-                <output id="beats-value" class="sr-only" aria-live="polite">4</output>
+                <!-- The signature is a menu of the common ones, the system's own laid over it unseen. -->
+                <span class="signature">
+                  <span class="time-signature" aria-hidden="true"><span id="signature-upper">4</span><span id="signature-lower">4</span></span>
+                  <select id="meter" data-i18n-label="meter" aria-label="拍號"></select>
+                </span>
+                <output id="meter-status" class="sr-only" aria-live="polite">4/4</output>
                 <button id="more-beats" class="step small" type="button" data-i18n-label="moreBeats" aria-label="增加拍數">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
                 </button>
@@ -100,8 +118,8 @@
               <span data-i18n="tap">打拍</span>
             </button>
             <button id="play" class="primary" type="button" data-i18n-title="playTitle" aria-keyshortcuts="Space">
-              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L18.6 12z" /></svg>
-              <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="1.6" /></svg>
+              <svg class="icon-play" viewBox="6 4 14 16" aria-hidden="true"><path d="M7.5 5.2v13.6L18.6 12z" /></svg>
+              <svg class="icon-stop" viewBox="5 5 14 14" aria-hidden="true"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="1.6" /></svg>
               <span id="play-label" data-i18n="play">開始</span>
             </button>
             <button id="trainer-toggle" class="secondary" type="button" aria-pressed="false" data-i18n-label="trainerToggle">
@@ -148,6 +166,31 @@
             </div>
           </div>
 
+          <!-- The pieces being practised, set like a concert programme (src/ui/pieces.ts). -->
+          <div class="pieces" role="group" aria-labelledby="pieces-label">
+            <div class="pieces-head">
+              <span id="pieces-label" class="label" data-i18n="pieces">曲目</span>
+              <div id="pieces-actions" class="pieces-actions">
+                <button id="piece-update" class="text-button ruled" type="button" data-i18n="pieceUpdate" hidden>更新</button>
+                <button id="piece-add" class="text-button" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
+                  <span id="piece-add-label" data-i18n="pieceSave">存下目前設定</span>
+                </button>
+                <button id="pieces-share" class="text-button" type="button" data-i18n="piecesShare" hidden>分享全部</button>
+                <button id="pieces-edit" class="text-button" type="button" data-i18n="piecesEdit" hidden>編輯</button>
+              </div>
+              <form id="piece-form" class="piece-form" hidden>
+                <input id="piece-name" type="text" required autocomplete="off" enterkeyhint="done" data-i18n-label="pieceName" aria-label="曲名" />
+                <button class="text-button filled" type="submit" data-i18n="save">儲存</button>
+                <button id="piece-cancel" class="icon-button" type="button" data-i18n-label="cancel" aria-label="取消">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                </button>
+              </form>
+            </div>
+            <ol id="piece-list" class="piece-list" role="list" hidden></ol>
+            <span id="pieces-status" class="sr-only" aria-live="polite"></span>
+          </div>
+
           <!-- Buy Me a Coffee's own button: their yellow, their cup (Simple Icons, CC0) and lettering. -->
           <p class="support">
             <a class="coffee" href="https://buymeacoffee.com/sychen6192" target="_blank" rel="noopener" lang="en">
@@ -155,6 +198,8 @@
               Buy me a coffee
             </a>
           </p>
+          <!-- Beside this page, so it is the current language's (./en/privacy/ from /en/). -->
+          <p class="legal"><a href="./privacy/" data-i18n="privacy">隱私權與授權</a></p>
         </section>
       </main>
     </div>
@@ -163,13 +208,5 @@
     <div id="accent-hint" class="bubble" role="status" data-nosnippet hidden><span data-i18n="accentHint">點數字切換：重音 → 一般 → 靜音</span></div>
     <div id="trainer-hint" class="bubble" role="status" data-nosnippet hidden><span data-i18n="trainerHint"></span></div>
 
-    <!-- Status messages, never part of a search result snippet. -->
-    <div id="toast" class="toast" role="status" data-nosnippet hidden>
-      <span id="toast-text"></span>
-      <button id="toast-action" class="toast-action" type="button" hidden></button>
-      <button id="toast-close" class="toast-close" type="button" data-i18n-label="dismiss" aria-label="關閉">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-      </button>
-    </div>
   </body>
 </html>

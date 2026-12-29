@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-17T00:00:00+00:00",
+  "generatedAt": "2026-12-29T00:00:00+00:00",
   "title": "Design System: 節拍器 Metronome",
   "extensions": {
     "colorMeta": {
@@ -291,7 +291,7 @@
       },
       "display-signature": {
         "displayName": "Time Signature",
-        "purpose": "Stacked engraved metre opening the figure's caption, chalk; the metre control's value between its 44px − and + discs."
+        "purpose": "Stacked engraved metre opening the figure's caption, chalk; the face of the metre's menu, between its 44px − and + discs. 1.5rem in a piece's row."
       },
       "headline": {
         "displayName": "Tempo Marking",
@@ -307,7 +307,7 @@
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Base text; notes cap at 60ch. Metronome Sans TC (bundled variable Noto Sans TC 2.004 subset, wght 400-700, ~54 KB, interface characters only) leads --sans for Chinese and Latin; ± is left out so it falls to the system face; U+2212 (minus) is in it. English takes proportional quotes and ellipsis via :lang(en) { font-variant-east-asian: proportional-width }. Weights in use: 400, 500, 600, 650, 700."
+        "purpose": "Base text; notes cap at 60ch. Metronome Sans TC (bundled variable Noto Sans TC 2.004 subset, wght 400-700, ~72 KB, interface characters only) leads --sans for Chinese and Latin; ± is left out so it falls to the system face; U+2212 (minus) is in it. English takes proportional quotes and ellipsis via :lang(en) { font-variant-east-asian: proportional-width }. Weights in use: 400, 500, 600, 650, 700."
       },
       "label": {
         "displayName": "Label",
@@ -349,6 +349,14 @@
       "label-coffee": {
         "displayName": "Coffee Lettering",
         "purpose": "The support button's \"Buy me a coffee\", in the Cookie lettering Buy Me a Coffee's buttons use (subset Metronome Coffee)."
+      },
+      "body-name": {
+        "displayName": "Name",
+        "purpose": "What the player calls a piece, in any language: the system's face, whole (--system); 700 for the piece being practised."
+      },
+      "body-prose": {
+        "displayName": "Prose",
+        "purpose": "The page on privacy and licences: the system's face, 1rem on 1.75, at most 40rem wide."
       }
     },
     "shadows": [
@@ -413,7 +421,7 @@
       },
       {
         "name": "transport-narrow",
-        "value": "348px",
+        "value": "21.75rem",
         "purpose": "@container (the transport) max-width: secondary buttons stack icon over label at 64px with a 20px radius."
       },
       {
@@ -422,19 +430,24 @@
         "purpose": "max-width: install button icon-only."
       },
       {
+        "name": "legend",
+        "value": "800px",
+        "purpose": "min-width (a tablet held upright): the settings become the two-column legend panel (rows left, trainer right over the first three rows; 20px radius, 8px 24px 12px padding, 32px column gap). Below it the band runs edge to edge and its rows keep to a 560px measure, centred."
+      },
+      {
         "name": "wide",
         "value": "900px",
-        "purpose": "min-width: 32px gutters, 760px stage, two-column legend panel (rows left, trainer right over the first three rows), toast under the language switch."
+        "purpose": "min-width: 32px gutters, 760px stage, the legend's column gap 48px and padding 8px 32px 12px, toast under the language switch."
       },
       {
         "name": "short",
         "value": "700px",
-        "purpose": "max-height: header 52px, stage reserve 348px, figure min 288px, gap 8px, figure margin-top 4px, BPM capped at 72px, ruler drops its markings (padding 0), transport margin 0. Default stage: reserve 476px, figure min 320px."
+        "purpose": "max-height: header 52px, stage reserve 348px, figure min 288px, gap 8px, figure margin-top 4px, ruler drops its markings, transport margin 0. --spare (the height left once a phone's width limits the figure) goes to the BPM (72px + 0.75 × spare, up to the width's cap) and to the ruler's padding (0.2 × spare each side, at most 12px). Default stage: reserve 476px, figure min 320px."
       },
       {
         "name": "landscape",
         "value": "(orientation: landscape) and (max-height: 600px) and (min-width: 600px)",
-        "purpose": "Two columns 24px apart: the figure spans every row on the left; tempo, ruler and transport grouped and centred on the right (rows 1fr auto auto auto 1fr)."
+        "purpose": "Two columns 24px apart: the figure spans every row on the left; tempo, ruler and transport grouped and centred on the right (rows 1fr auto auto auto 1fr). The BPM grows into the height beside the figure: max(72px, (100svh − header − 190px) × 1.3), up to the width's cap."
       }
     ],
     "themes": {
@@ -464,7 +477,17 @@
         "struck": "scaleX(1.5)",
         "upbeat": "runs left from its ictus"
       },
-      "labelGap": "38 units (400×260 drawing box)"
+      "labelGap": "38 units (400×260 drawing box), at most 14px clear of the ictus mark on screen",
+      "numeral": {
+        "size": "44px up to a 400px figure, growing to 56px at 720px (29px + 15px × scale, even px)",
+        "crowded": "30px, growing to 38px (20px + 10px × scale, even px)",
+        "source": "numeralSize() in src/core/pattern.ts; the figure sets --numeral; arrowheads clear the struck numeral (×1.14) at that size",
+        "type": "5/11 of the size (7/15 crowded), never under 1.25rem (0.875rem)"
+      },
+      "upbeatNumeral": "searched per bar and figure size: the nearest spot round the upbeat's ictus that every stroke clears by the struck numeral plus 3px (rings at 1, 0.85, 1.25, 1.5 and 2 × the usual distance, up to 57 units); never on another numeral, a mark or the resting baton",
+      "batonLayer": "its own SVG sheet above the numerals (z-index 2, pointer-events none); below them (z-index 0) in crowded bars",
+      "release": "struck numeral and ictus mark let go over min(160ms, 35% of the beat) (--release, set with the tempo)",
+      "ticks": "3.2-unit dots, faint chalk at 60% at rest, full on their sub-click"
     }
   },
   "components": [
@@ -472,15 +495,15 @@
       "name": "Start Button",
       "kind": "button",
       "refersTo": "button-start",
-      "description": "The single primary action: yellow pill, the only lifted object on the board. Its keyboard focus ring is ink (chalk on slate, navy on paper), never yellow on yellow.",
-      "html": "<button class=\"ds-start\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7.5 5.2v13.6L18.6 12z\"/></svg><span>Start</span></button>",
-      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-start{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:148px;height:64px;padding:0 28px;border:0;border-radius:999px;background:var(--yellow);color:var(--on-yellow);font:700 1.125rem/1 var(--sans);box-shadow:0 6px 18px rgb(0 0 0 / 0.22);cursor:pointer;transition:scale 100ms ease-out,box-shadow 160ms ease-out}.ds-start svg{width:24px;height:24px;fill:currentColor}.ds-start:active{scale:.97;box-shadow:0 2px 8px rgb(0 0 0 / 0.2)}.ds-start:focus-visible{outline:2px solid var(--ink);outline-offset:3px}"
+      "description": "The single primary action: yellow pill, the only lifted object on the board. Its glyph's box is cropped to its ink, so the gap to the label is the gap seen. Its keyboard focus ring is ink (chalk on slate, navy on paper), never yellow on yellow.",
+      "html": "<button class=\"ds-start\"><svg viewBox=\"6 4 14 16\" aria-hidden=\"true\"><path d=\"M7.5 5.2v13.6L18.6 12z\"/></svg><span>Start</span></button>",
+      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-start{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:148px;height:64px;padding:0 28px;border:0;border-radius:999px;background:var(--yellow);color:var(--on-yellow);font:700 1.125rem/1 var(--sans);box-shadow:0 6px 18px rgb(0 0 0 / 0.22);cursor:pointer;transition:scale 100ms ease-out,box-shadow 160ms ease-out}.ds-start svg{width:14px;height:16px;fill:currentColor}.ds-start:hover{filter:brightness(1.06)}.ds-start:active{scale:.97;box-shadow:0 2px 8px rgb(0 0 0 / 0.2)}.ds-start:focus-visible{outline:2px solid var(--ink);outline-offset:3px}"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Tap and Trainer flanking Start: ruled full pill, line icon; stacks into a 20px-radius panel when the transport is 348px wide or less.",
+      "description": "Tap and Trainer flanking Start: ruled full pill, line icon; stacks into a 20px-radius panel when the transport is 348px wide or less. Both are at least min(108px, 29cqi) wide, so the pair sits evenly about Start. Trainer on: yellow edge with an 18% tint on slate, navy edge over a 45% wash on paper.",
       "html": "<button class=\"ds-secondary\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.5 17.5 9 12l4 4 7.5-7.5m0 0H15m5.5 0V14\"/></svg><span>Trainer</span></button>",
       "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:92px;height:52px;padding:0 14px;border:1.5px solid var(--rule);border-radius:999px;background:none;color:var(--ink);font:600 .9375rem/1 var(--sans);cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,scale 100ms ease-out}.ds-secondary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-secondary:hover{background:var(--ground-2)}.ds-secondary:active{scale:.97}.ds-secondary:focus-visible{outline:2px solid var(--focus);outline-offset:3px}.ds-secondary[aria-pressed=true]{border-color:var(--yellow);background:color-mix(in srgb,var(--yellow) 18%,var(--ground))}@container (max-width:348px){.ds-secondary{flex-direction:column;gap:2px;height:64px;padding:0 10px;border-radius:20px;font-size:.8125rem}}"
     },
@@ -496,7 +519,7 @@
       "name": "Beat Numerals",
       "kind": "custom",
       "refersTo": "beat-numeral",
-      "description": "Accent controls on the beat-pattern figure: accent ring with yellow numeral (dark), normal ring, dashed mute, held struck fill; a struck accent turns solid yellow.",
+      "description": "Accent controls on the beat-pattern figure: accent ring with yellow numeral (dark), normal ring, dashed mute, held struck fill; a struck accent turns solid yellow. 44px on a phone's figure, growing with a larger one to 56px (30px to 38px in crowded bars). Under each ictus, never more than 14px clear of its mark; the upbeat's takes the nearest spot no stroke runs under. The baton travels over them on its own sheet (under them in a crowded bar).",
       "html": "<div class=\"ds-beats\"><button class=\"ds-beat ds-accent\">1</button><button class=\"ds-beat ds-active\">2</button><button class=\"ds-beat\">3</button><button class=\"ds-beat ds-mute\">4</button><button class=\"ds-beat ds-accent ds-active\">1</button></div>",
       "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-beats{display:flex;gap:16px;padding:16px;background:var(--ground)}.ds-beat{display:grid;place-items:center;width:44px;height:44px;border:2px solid var(--path);border-radius:50%;background:var(--ground);color:var(--ink);font:700 1.25rem/1 var(--score);font-variant-numeric:lining-nums;cursor:pointer;transition:scale 140ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out,color 0s 55ms}.ds-beat:hover{border-color:var(--ink)}.ds-beat:focus-visible{outline:2px solid var(--focus);outline-offset:3px}.ds-accent{border-width:3px;border-color:var(--yellow);background:var(--ground);color:var(--yellow)}.ds-mute{border-style:dashed;color:var(--ink-3)}.ds-active{scale:1.14;border-color:var(--ink);background:var(--ink);color:var(--ground);transition-duration:0s;transition-delay:0s}.ds-accent.ds-active{border-color:var(--ink);background:var(--yellow);color:var(--on-yellow)}.ds-accent:focus-visible{outline-color:var(--ink)}"
     },
@@ -504,7 +527,7 @@
       "name": "Tempo Mark",
       "kind": "custom",
       "refersTo": "typography.display",
-      "description": "The tempo set as a score prints it: Italian marking over an engraved metronome mark. The BPM is a borderless numeric text field that looks the same at rest: tap it to type a tempo (selected on focus, digits only, Enter or leaving keeps it, Escape puts it back); a focus-coloured rule under the digits shows editing.",
+      "description": "The tempo set as a score prints it: Italian marking over an engraved metronome mark. The BPM is a borderless numeric text field that looks the same at rest: tap it to type a tempo (selected on focus, digits only, Enter or leaving keeps it, Escape puts it back); a focus-coloured rule under the digits shows editing. On short screens it is held to the height left (never under 72px). The wheel tunes it only where aimed: over the mark after the pointer has moved onto it.",
       "html": "<div class=\"ds-tempo\"><span class=\"ds-marking\">Allegro</span><span class=\"ds-mark\"><svg class=\"ds-note\" viewBox=\"0 0 12 34\" fill=\"currentColor\" aria-hidden=\"true\"><ellipse cx=\"5\" cy=\"28\" rx=\"4.6\" ry=\"3.3\" transform=\"rotate(-20 5 28)\"/><rect x=\"8\" y=\"2\" width=\"1.6\" height=\"26\"/></svg><span class=\"ds-eq\">=</span><input class=\"ds-bpm\" type=\"text\" inputmode=\"numeric\" value=\"120\" aria-label=\"Tempo (BPM)\"></span></div>",
       "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-tempo{display:grid;justify-items:center;gap:4px;padding:16px;background:var(--ground);color:var(--ink)}.ds-marking{font:700 1.375rem/1.2 var(--score);letter-spacing:.01em}.ds-mark{display:flex;align-items:baseline;gap:.1em;font:700 5rem/1 var(--engraved);font-variant-numeric:tabular-nums}.ds-note{width:.22em;height:.62em;align-self:center}.ds-eq{font:700 .34em var(--score);translate:0 -.7em;margin-right:.08em}.ds-bpm{box-sizing:content-box;width:3ch;height:1em;margin:-.2em 0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;font-variant-numeric:tabular-nums;line-height:1;text-align:center;caret-color:var(--yellow);cursor:text}.ds-bpm:focus{outline:none;background:linear-gradient(var(--focus),var(--focus)) center bottom .12em/100% 3px no-repeat}"
     },
@@ -512,15 +535,15 @@
       "name": "Figure Caption",
       "kind": "custom",
       "refersTo": "typography.display-signature",
-      "description": "The figure's caption is the metre control: \"− 4/4 +\", 44px step discs either side of the engraved time signature. How the numerals work is told once, in a hint bubble.",
-      "html": "<figcaption class=\"ds-caption\"><span class=\"ds-meter\" role=\"group\" aria-label=\"Beats\"><button class=\"ds-step-sm\" aria-label=\"Fewer beats\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 12h12\"/></svg></button><span class=\"ds-sig\" aria-hidden=\"true\"><span>4</span><span>4</span></span><button class=\"ds-step-sm\" aria-label=\"More beats\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 12h12M12 6v12\"/></svg></button></span></figcaption>",
-      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-caption{display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0 0;padding:16px;background:var(--ground)}.ds-meter{display:flex;flex:none;align-items:center;gap:8px}.ds-sig{display:grid;justify-items:center;min-width:2ch;color:var(--ink);font-family:var(--engraved);font-size:2.25rem;line-height:.56}.ds-step-sm{display:grid;place-items:center;width:44px;height:44px;border:1.5px solid var(--rule);border-radius:50%;background:none;color:var(--ink);cursor:pointer;transition:background-color 140ms ease-out,scale 100ms ease-out}.ds-step-sm svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.ds-step-sm:hover{background:var(--ground-2)}.ds-step-sm:active{scale:.94;background:var(--ground-2)}.ds-step-sm:focus-visible{outline:2px solid var(--focus);outline-offset:3px}"
+      "description": "The figure's caption is the metre control: \"− 4/4 +\", 44px step discs either side of the engraved time signature, which is a menu itself: the system's own list lies over it unseen. It groups the common signatures by the note that gets the beat; − and + reach every other bar. How the numerals work is told once, in a hint bubble.",
+      "html": "<figcaption class=\"ds-caption\"><span class=\"ds-meter\" role=\"group\" aria-label=\"Time signature\"><button class=\"ds-step-sm\" aria-label=\"Fewer beats\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 12h12\"/></svg></button><span class=\"ds-signature\"><span class=\"ds-sig\" aria-hidden=\"true\"><span>4</span><span>4</span></span><select aria-label=\"Time signature\"><optgroup label=\"Quarter-note beat\"><option>3/4</option><option selected>4/4</option></optgroup><optgroup label=\"Dotted-quarter beat\"><option>6/8</option></optgroup></select></span><button class=\"ds-step-sm\" aria-label=\"More beats\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 12h12M12 6v12\"/></svg></button></span></figcaption>",
+      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-caption{display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0 0;padding:16px;background:var(--ground)}.ds-meter{display:flex;flex:none;align-items:center;gap:8px}.ds-sig{display:grid;justify-items:center;min-width:2ch;color:var(--ink);font-family:var(--engraved);font-size:2.25rem;line-height:.56}.ds-step-sm{display:grid;place-items:center;width:44px;height:44px;border:1.5px solid var(--rule);border-radius:50%;background:none;color:var(--ink);cursor:pointer;transition:background-color 140ms ease-out,scale 100ms ease-out}.ds-step-sm svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.ds-step-sm:hover{background:var(--ground-2)}.ds-step-sm:active{scale:.94;background:var(--ground-2)}.ds-step-sm:focus-visible{outline:2px solid var(--focus);outline-offset:3px}.ds-signature{position:relative;display:grid;grid-template-columns:6px auto 6px;align-items:center;justify-items:center;gap:6px;height:44px;padding:0 8px;border:1.5px solid var(--rule);border-radius:10px;transition:background-color 140ms ease-out}.ds-signature::before{content:''}.ds-signature::after{content:'';width:6px;height:6px;margin-top:-3px;border:solid var(--ink-2);border-width:0 1.5px 1.5px 0;rotate:45deg}.ds-signature select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;appearance:none}.ds-signature:hover{background:var(--ground-2)}.ds-signature:has(select:focus-visible){outline:2px solid var(--focus);outline-offset:3px}"
     },
     {
       "name": "Subdivision Segments",
       "kind": "chip",
       "refersTo": "segment",
-      "description": "Five equal cells with drawn note groups; selected fills chalk.",
+      "description": "Equal cells with the notes the beat is really made of, drawn anew when the beat is another note: five for a plain beat, four for a dotted one. Selected fills chalk.",
       "html": "<div class=\"ds-seg\"><label class=\"ds-cell\"><input type=\"radio\" name=\"ds-sub\"><svg viewBox=\"0 0 44 34\" fill=\"currentColor\"><ellipse cx=\"20\" cy=\"28\" rx=\"3.7\" ry=\"2.7\" transform=\"rotate(-20 20 28)\"/><rect x=\"22.3\" y=\"11\" width=\"1.5\" height=\"17\"/></svg></label><label class=\"ds-cell\"><input type=\"radio\" name=\"ds-sub\" checked><svg viewBox=\"0 0 44 34\" fill=\"currentColor\"><ellipse cx=\"12\" cy=\"28\" rx=\"3.7\" ry=\"2.7\" transform=\"rotate(-20 12 28)\"/><ellipse cx=\"28\" cy=\"28\" rx=\"3.7\" ry=\"2.7\" transform=\"rotate(-20 28 28)\"/><rect x=\"14.3\" y=\"11\" width=\"1.5\" height=\"17\"/><rect x=\"30.3\" y=\"11\" width=\"1.5\" height=\"17\"/><rect x=\"14.3\" y=\"11\" width=\"17.5\" height=\"2.6\"/></svg></label></div>",
       "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-seg{display:grid;grid-template-columns:repeat(2,64px);gap:4px;padding:12px;background:var(--ground-2)}.ds-cell{position:relative;display:grid;place-items:center;height:48px;border:1.5px solid var(--rule);border-radius:10px;color:var(--ink-2);cursor:pointer;transition:background-color 160ms ease-out,color 160ms ease-out}.ds-cell input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}.ds-cell svg{width:38px;height:auto;pointer-events:none}.ds-cell:hover{background:#111a2d}.ds-cell:has(input:checked){border-color:var(--ink);background:var(--ink);color:var(--ground)}.ds-cell:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}"
     },
@@ -541,6 +564,22 @@
       "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-switch{position:relative;width:52px;height:32px;padding:0;border:1.5px solid var(--rule);border-radius:999px;background:var(--ground);cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out}.ds-switch::before{content:'';position:absolute;inset:-7.5px -1.5px}.ds-switch::after{content:'';position:absolute;top:50%;left:4px;width:21px;height:21px;border-radius:50%;background:var(--ink-3);translate:0 -50%;transition:translate 160ms ease-out,background-color 160ms ease-out}.ds-switch[aria-checked=true]{border-color:var(--ink);background:var(--ink)}.ds-switch[aria-checked=true]::after{background:var(--ground);translate:20px -50%}.ds-switch:focus-visible{outline:2px solid var(--focus);outline-offset:3px}"
     },
     {
+      "name": "Piece Rows",
+      "kind": "custom",
+      "refersTo": "piece-row",
+      "description": "What is being practised, set like a concert programme: name, dotted leaders, time signature and metronome mark. The whole row is the button; the current piece has a dot in the margin and its name at 700. Names are the player's own, in the system's face and as text only.",
+      "html": "<ol class=\"ds-pieces\"><li><button class=\"ds-piece\" aria-current=\"true\"><span class=\"ds-name\">小步舞曲</span><span class=\"ds-leader\" aria-hidden=\"true\"></span><span class=\"ds-sig\" aria-hidden=\"true\"><span>3</span><span>4</span></span><span class=\"ds-mark\" aria-hidden=\"true\">= 120</span></button></li><li><button class=\"ds-piece\"><span class=\"ds-name\">Gigue</span><span class=\"ds-leader\" aria-hidden=\"true\"></span><span class=\"ds-sig\" aria-hidden=\"true\"><span>12</span><span>8</span></span><span class=\"ds-mark\" aria-hidden=\"true\">= 72</span></button></li></ol>",
+      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-pieces{margin:0;padding:12px 24px;list-style:none;background:var(--ground-2)}.ds-piece{position:relative;display:flex;align-items:center;gap:10px;width:calc(100% + 24px);min-height:48px;margin:0 -12px;padding:4px 12px;border:0;border-radius:10px;background:none;color:var(--ink);text-align:start;cursor:pointer;transition:background-color 140ms ease-out}.ds-piece:hover{background:#111a2d}.ds-piece:focus-visible{outline:2px solid var(--focus);outline-offset:3px}.ds-piece[aria-current]::before{content:'';position:absolute;left:0;width:7px;height:7px;border-radius:50%;background:var(--ink)}.ds-name{min-width:0;font:500 1rem/1.35 system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif;overflow-wrap:anywhere}.ds-piece[aria-current] .ds-name{font-weight:700}.ds-leader{flex:1;min-width:14px;height:2px;margin-top:9px;background:radial-gradient(circle at 1px 1px,var(--ink-3) .9px,transparent 1.1px) right center/7px 2px repeat-x}.ds-sig{display:grid;flex:none;justify-items:center;font-family:var(--engraved);font-size:1.5rem;line-height:.56}.ds-mark{flex:none;min-width:2.6em;text-align:end;font-family:var(--engraved);font-size:1.875rem;line-height:.6}"
+    },
+    {
+      "name": "Text Buttons",
+      "kind": "action",
+      "refersTo": "button-text",
+      "description": "The quiet actions of the pieces: plain for Add and Edit, ruled for Update (there only once something is to be updated), filled for Save.",
+      "html": "<div class=\"ds-actions\"><button class=\"ds-text\">Edit</button><button class=\"ds-text ds-ruled\">Update</button><button class=\"ds-text ds-filled\">Save</button></div>",
+      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-actions{display:flex;gap:4px;padding:16px;background:var(--ground-2)}.ds-text{min-height:44px;padding:0 10px;border:1.5px solid transparent;border-radius:10px;background:none;color:var(--ink-2);font:600 .875rem/1.2 var(--sans);cursor:pointer}.ds-text:not(.ds-filled):hover{background:#111a2d}.ds-ruled{border-color:var(--rule);color:var(--ink)}.ds-filled{background:var(--ink);color:var(--ground)}.ds-filled:hover{filter:brightness(.94)}.ds-text:focus-visible{outline:2px solid var(--focus);outline-offset:3px}"
+    },
+    {
       "name": "Language Switch",
       "kind": "nav",
       "refersTo": "language-switch-current",
@@ -552,9 +591,9 @@
       "name": "Toast",
       "kind": "card",
       "refersTo": "toast",
-      "description": "Status message over the header row (under the language switch from 900px), never over the figure or Start; optional yellow 44px action and 44px close; never interrupts playback; data-nosnippet keeps it out of search snippets. Toasts with an action stay until used or closed and stack; a plain message shows over them for 4s, but one that needs the user replaces it at once (the audio error, with 重試 / Try again).",
+      "description": "Status message over the header row (under the language switch from 900px, no wider than min(420px, 50vw − 110px) so the resting baton stays clear), never over the figure or Start; 52px tall with one or two lines; optional yellow 44px action and a 44px close that keeps its size; first in the page for the keyboard, closed by Escape; never interrupts playback; data-nosnippet keeps it out of search snippets. Toasts with an action stay until used or closed and stack; a plain message shows over them for 4s, but one that needs the user replaces it at once (the audio error, with 重試 / Retry).",
       "html": "<div class=\"ds-toast\" role=\"status\" data-nosnippet><span>Update ready</span><button class=\"ds-toast-action\">Reload</button></div>",
-      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-toast{display:inline-flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--ink);color:var(--ground);font:.9375rem var(--sans);box-shadow:0 10px 30px rgb(0 0 0 / 0.3)}.ds-toast-action{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--yellow);color:var(--on-yellow);font:700 .9375rem var(--sans);cursor:pointer}.ds-toast-action:focus-visible{outline:2px solid var(--ground);outline-offset:3px}"
+      "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-toast{display:inline-flex;align-items:center;gap:8px;padding:4px 4px 4px 16px;border-radius:14px;background:var(--ink);color:var(--ground);font:.9375rem var(--sans);box-shadow:0 10px 30px rgb(0 0 0 / 0.3)}.ds-toast-action{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--yellow);color:var(--on-yellow);font:700 .9375rem var(--sans);cursor:pointer}.ds-toast-action:focus-visible{outline:2px solid var(--ground);outline-offset:3px}"
     },
     {
       "name": "Support Button",
@@ -568,14 +607,14 @@
       "name": "Hint Bubble",
       "kind": "feedback",
       "refersTo": "first-time hint",
-      "description": "Said once, beside the control it explains, the first time it matters: the toast's chalk surface with a pointer; takes no touch and ends at the next touch or key, remembered.",
+      "description": "A first-time hint beside the control it explains, said once: the toast's surface with a pointer, at most 300px wide, on the side asked for or the other where that would leave the screen. The next touch or key ends it; a touch on the bubble itself only sends it away (it may lie over another control), a touch elsewhere does what it would have done.",
       "html": "<div class=\"ds-bubble\" role=\"status\">點數字切換：重音 → 一般 → 靜音</div>",
       "css": ":host{--ground:#172036;--ground-2:#1d2742;--ink:#eceff6;--ink-2:#b4bdd2;--ink-3:#8792ad;--rule:#33405f;--path:rgb(236 239 246 / 0.6);--yellow:#fccf3f;--on-yellow:#172036;--focus:#fccf3f;--score:'Old Standard TT','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--engraved:'Metronome Engraved','Old Standard TT',Georgia,serif;--sans:'Metronome Sans TC',system-ui,-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif} .ds-bubble{position:relative;display:inline-block;margin-top:12px;max-width:260px;padding:8px 12px;border-radius:14px;background:var(--ink);color:var(--ground);box-shadow:0 10px 30px rgb(0 0 0 / .3);font:400 .875rem/1.4 var(--sans);text-wrap:balance;word-break:keep-all}.ds-bubble::before{content:'';position:absolute;top:-6px;left:calc(50% - 6px);width:12px;height:12px;background:inherit;rotate:45deg}"
     }
   ],
   "narrative": {
     "northStar": "The Conductor's Board",
-    "overview": "The bar is drawn the way a conductor draws it in a textbook: a beat-pattern figure (downbeat falling straight, the upbeat rising, side beats on the plane of beating) traced by a single yellow baton point that strikes each ictus on the click. The world is a music-room chalkboard: icon-navy slate owns the surface, strokes and numerals are chalk, and one yellow marks the baton and the accents. In light mode the same drawing becomes a conducting-textbook page: navy ink on cool paper, with yellow kept as a highlighter fill that always carries an ink edge.\n\nMusic notation is the type voice wherever the app speaks musically. The tempo is set as a score prints it, an Italian marking over an engraved metronome mark (\"Allegro / ♩ = 120\"); the meter is a real stacked time signature, captioning the figure between its own − and +; a tempo change from the speed trainer is written as a score writes one (\"accel. → ♩ = 160\"), in the score's italic; the app's own name is set in the score voice; the tempo slider is an engraved metronome scale whose thumb is the pendulum's sliding weight. Everything operational (labels, buttons, settings) is a quiet sans, bundled so every device sets it the same way, so the notation reads as the content and the chrome recedes.\n\nDensity is low and glance-first: the figure takes the upper half of the screen, the tempo mark sits at arm's-length size between large − and + discs, and Start is the one filled object in the transport. Settings sit beneath as a diagram's legend on a slightly raised slate and close the page; the instrument explains itself, not small print around it. Motion exists only to show time: the baton's travel, a held strike state, one ripple per beat. Nothing flashes. The figure itself is drawn as a pen draws it, light through each rebound and pressing into each ictus, with one arrowhead on each fall and a short printed bar where the baton strikes.",
+    "overview": "The bar is drawn the way a conductor draws it in a textbook: a beat-pattern figure (downbeat falling straight, the upbeat rising, side beats on the plane of beating) traced by a single yellow baton point that strikes each ictus on the click. The world is a music-room chalkboard: icon-navy slate owns the surface, strokes and numerals are chalk, and one yellow marks the baton and the accents. In light mode the same drawing becomes a conducting-textbook page: navy ink on cool paper, with yellow kept as a highlighter fill that always carries an ink edge.\n\nMusic notation is the type voice wherever the app speaks musically. The tempo is set as a score prints it, an Italian marking over an engraved metronome mark (\"Allegro / ♩ = 120\"); the meter is a real stacked time signature, captioning the figure between its own − and +, and is itself the menu of time signatures; a tempo change from the speed trainer is written as a score writes one (\"accel. → ♩ = 160\"), in the score's italic; the app's own name is set in the score voice; the tempo slider is an engraved metronome scale whose thumb is the pendulum's sliding weight. Everything operational (labels, buttons, settings) is a quiet sans, bundled so every device sets it the same way, so the notation reads as the content and the chrome recedes.\n\nDensity is low and glance-first: the figure takes the upper half of the screen, the tempo mark sits at arm's-length size between large − and + discs, and Start is the one filled object in the transport. Settings sit beneath as a diagram's legend on a slightly raised slate, then the pieces being practised, set like a concert programme, and close the page; the instrument explains itself, not small print around it. Motion exists only to show time: the baton's travel, a held strike state, one ripple per beat. Nothing flashes. The figure itself is drawn as a pen draws it, light through each rebound and pressing into each ictus, with one arrowhead on each fall and a short printed bar where the baton strikes.",
     "keyCharacteristics": [
       "Navy slate (dark) or cool paper (light) surface, chalk/ink strokes, a single yellow.",
       "The beat-pattern figure is the hero and the accent control at once.",
@@ -645,6 +684,7 @@
       "**Do** draw the pattern with pen weight (1.5px rebound, 3.4px ictus, 4.8px downbeat) and printed 16px ictus bars, sized in screen px.",
       "**Do** degrade to plain numerals when the engraved face is unavailable rather than squeezing a fallback into engraved metrics.",
       "**Do** keep small text around the instrument minimal; small text that teaches retires once it has been used, and keyboard shortcuts live in aria-keyshortcuts and tooltips, not on the page.",
+      "**Do** set what people type themselves in the system's face, whole, and as text only: a name can come from a link somebody else made.",
       "**Do** add any new interface character to the Metronome Sans TC subset (scripts/build-fonts.py), any new score-voice Chinese to Metronome Wordmark, and any new tempo-change letters to Metronome Score Italic, rather than letting it fall through to a system face."
     ],
     "donts": [

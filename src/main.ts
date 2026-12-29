@@ -1,23 +1,19 @@
 import './style.css'
 import { MetronomeEngine } from './audio/engine'
+import { BEAT_UNITS, COMMON_BEATS, carrySubdivision, meterAccents, timeSignature, type BeatUnit, type Meter } from './core/meter'
+import type { PieceSettings } from './core/pieces'
 import type { ClickEvent } from './core/sequencer'
-import {
-  MAX_BEATS,
-  MIN_BEATS,
-  SUBDIVISIONS,
-  SUBDIVISION_OFFSETS,
-  cycleAccent,
-  resizeAccents,
-  type Subdivision,
-} from './core/rhythm'
-import { SOUNDS, loadSettings, saveSettings, type Settings, type SoundId } from './core/settings'
+import { MAX_BEATS, MIN_BEATS, SUBDIVISION_OFFSETS, cycleAccent, resizeAccents, type Subdivision } from './core/rhythm'
+import { SOUNDS, loadSettings, sanitizeSettings, saveSettings, type Settings, type SoundId } from './core/settings'
+import { Swing } from './core/swing'
 import { MAX_BPM, MIN_BPM, TEMPO_CHANGES, TapTempo, clampBpm, stepTempo, tempoChange, tempoMarking } from './core/tempo'
 import { LANGUAGES, browserLanguage, currentLanguage, resolveLanguage, setLanguage, t, translatePage, type Language } from './i18n'
 import { setupPwa } from './platform/pwa'
 import { ScreenWakeLock } from './platform/wakeLock'
 import { BeatPattern } from './ui/beatPattern'
 import { Hint } from './ui/hints'
-import { subdivisionIcon } from './ui/notation'
+import { BEAT_NOTE, writtenSubdivisions } from './ui/notation'
+import { PieceList } from './ui/pieces'
 import { declineToast, dismissToast, render as renderToast, showToast } from './ui/toast'
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -25,9 +21,11 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getEl
 const els = {
   pattern: byId('pattern'),
   beatButtons: byId('beat-buttons'),
-  tempo: byId('tempo'),
   bpm: byId<HTMLInputElement>('bpm'),
   bpmStatus: byId('bpm-status'),
+  tempo: byId('tempo'),
+  mark: document.querySelector<HTMLElement>('.metronome-mark')!,
+  markNotes: document.querySelectorAll<HTMLElement>('.mark-note'),
   marking: byId('marking'),
   direction: byId('direction'),
   directionChange: byId('direction-change'),
@@ -45,8 +43,10 @@ const els = {
   trainerToggle: byId<HTMLButtonElement>('trainer-toggle'),
   fewerBeats: byId<HTMLButtonElement>('fewer-beats'),
   moreBeats: byId<HTMLButtonElement>('more-beats'),
-  beatsValue: byId<HTMLOutputElement>('beats-value'),
-  captionBeats: byId('caption-beats'),
+  meter: byId<HTMLSelectElement>('meter'),
+  meterStatus: byId<HTMLOutputElement>('meter-status'),
+  signatureUpper: byId('signature-upper'),
+  signatureLower: byId('signature-lower'),
   subdivisions: byId('subdivisions'),
   sound: byId<HTMLSelectElement>('sound'),
   volume: byId<HTMLInputElement>('volume'),
@@ -102,7 +102,7 @@ const engine = new MetronomeEngine(
     if (change === 'resumed') {
       // Played again from the lock screen or headphones.
       beginRun()
-      requestAnimationFrame(frame)
+      startFrames()
       void wakeLock.request()
     } else {
       void wakeLock.release()
@@ -139,10 +139,14 @@ const wakeLock = new ScreenWakeLock()
 const tapTempo = new TapTempo()
 
 let saveTimer: number | undefined
+/** What changed here since the last save. */
+const unsaved = new Set<keyof Settings>()
 function update(patch: Partial<Settings>): void {
   settings = { ...settings, ...patch }
+  for (const key of Object.keys(patch) as (keyof Settings)[]) unsaved.add(key)
   if (patch.beatsPerBar !== undefined) {
     settings.accents = resizeAccents(settings.accents, settings.beatsPerBar)
+    unsaved.add('accents')
   }
   if (patch.volume !== undefined) engine.setVolume(settings.volume)
   render()
@@ -150,13 +154,19 @@ function update(patch: Partial<Settings>): void {
   saveTimer = window.setTimeout(saveNow, 300)
 }
 
-/** Write pending changes now (the debounced save, or the page going away with one pending). */
+/**
+ * Write pending changes now (the debounced save, or the page going away with one pending). Only
+ * what changed here is written, over what is stored now: another tab's changes to the rest (its
+ * tempo, the language chosen there) are not undone by a nudge of the volume in this one.
+ */
 function saveNow(): void {
   if (saveTimer === undefined) return
   clearTimeout(saveTimer)
   saveTimer = undefined
-  // Mid-run, the tempo kept is the one the run started from, as Stop would leave it.
-  saveSettings(storage(), runOrigin === undefined ? settings : { ...settings, bpm: runOrigin })
+  const mine = settled()
+  const changed = Object.fromEntries([...unsaved].map((key) => [key, mine[key]]))
+  unsaved.clear()
+  saveSettings(storage(), sanitizeSettings({ ...loadSettings(storage()), ...changed }))
 }
 
 /**
@@ -164,6 +174,11 @@ function saveNow(): void {
  * user's tempo: Stop returns here. A tempo set by hand during the run becomes the new start.
  */
 let runOrigin: number | undefined
+
+/** The settings as Stop would leave them: mid-run, with the tempo the run started from. */
+function settled(): Settings {
+  return runOrigin === undefined ? settings : { ...settings, bpm: runOrigin }
+}
 
 function beginRun(): void {
   runOrigin = settings.trainer.enabled ? settings.bpm : undefined
@@ -203,19 +218,53 @@ function tempoDigits(text: string): string {
 /** Whether the tempo field holds digits being typed: a re-render leaves them be, leaving keeps them. */
 let typingTempo = false
 
+/** Whether the browser sizes the tempo field to its digits by itself (see the stylesheet). */
+const sizesItself = CSS.supports('field-sizing', 'content')
+
 /** The tempo field, as wide as its digits (the engraved digits are all one width). */
 function showBpm(value: string): void {
   els.bpm.value = value
-  els.bpm.style.width = `${Math.max(value.length, 1)}ch`
+  if (!sizesItself) els.bpm.style.width = `${Math.max(value.length, 1)}ch`
 }
 
 const changeBpm = (delta: number) => setBpm(clampBpm(settings.bpm + delta))
+
+/** Another time signature starts with its own accents; the subdivision stays the same notes. */
+function setMeter(meter: Meter): void {
+  update({
+    ...meter,
+    accents: meterAccents(meter),
+    subdivision: carrySubdivision(settings.subdivision, settings.beatUnit, meter.beatUnit),
+  })
+}
 
 function setTrainer(enabled: boolean, from?: Element): void {
   update({ trainer: { ...settings.trainer, enabled } })
   // Switched on while playing, the run starts here; switched off, the tempo reached stays.
   runOrigin = enabled && engine.playing ? settings.bpm : undefined
   if (enabled && from) trainerHint.show(from, 'above')
+}
+
+const pieces = new PieceList({ storage, settings: settled, open: openPiece, address: () => location.origin + pathFor(currentLanguage()) })
+
+/** Set the metronome to a piece. While playing, it begins on its first beat. */
+function openPiece(piece: PieceSettings): void {
+  // The tempo a run of the last piece started from goes with that piece.
+  runOrigin = undefined
+  update(piece)
+  announceTempo()
+  if (engine.playing) {
+    beginRun()
+    restBaton()
+    engine.restart()
+  }
+  if (!keyboardInput) showStage()
+}
+
+/** Bring the tempo and Start back on screen: a piece is chosen from the list at the foot of the page. */
+function showStage(): void {
+  if (els.tempo.getBoundingClientRect().top >= 0 && els.play.getBoundingClientRect().bottom <= window.innerHeight) return
+  window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'instant' : 'smooth' })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -244,13 +293,13 @@ function render(): void {
   els.slider.setAttribute('aria-valuetext', t('tempoValue', { bpm: settings.bpm, marking }))
   els.slower.disabled = settings.bpm <= MIN_BPM
   els.faster.disabled = settings.bpm >= MAX_BPM
+  // A struck beat lets go within about a third of the beat, so at fast tempos one beat is lit, not two.
+  els.pattern.style.setProperty('--release', `${Math.min(160, Math.round(21_000 / settings.bpm))}ms`)
 
   renderBeats()
-  els.beatsValue.value = String(settings.beatsPerBar)
-  els.captionBeats.textContent = String(settings.beatsPerBar)
-  els.fewerBeats.disabled = settings.beatsPerBar <= MIN_BEATS
-  els.moreBeats.disabled = settings.beatsPerBar >= MAX_BEATS
+  renderMeter()
 
+  if (els.subdivisions.dataset.unit !== settings.beatUnit) buildSubdivisions()
   for (const radio of els.subdivisions.querySelectorAll<HTMLInputElement>('input')) {
     radio.checked = radio.value === settings.subdivision
   }
@@ -274,6 +323,33 @@ function render(): void {
     else link.removeAttribute('aria-current')
   }
   renderPlayState()
+  pieces.refresh()
+}
+
+const meterValue = ({ beatsPerBar, beatUnit }: Meter) => `${beatUnit} ${beatsPerBar}`
+
+/** The time signature, and the note its beat is wherever a metronome mark is set. */
+function renderMeter(): void {
+  const [upper, lower] = timeSignature(settings)
+  els.signatureUpper.textContent = String(upper)
+  els.signatureLower.textContent = String(lower)
+  els.meterStatus.value = `${upper}/${lower}`
+  els.fewerBeats.disabled = settings.beatsPerBar <= MIN_BEATS
+  els.moreBeats.disabled = settings.beatsPerBar >= MAX_BEATS
+
+  els.tempo.dataset.unit = settings.beatUnit
+  for (const note of els.markNotes) note.textContent = BEAT_NOTE[settings.beatUnit]
+
+  const value = meterValue(settings)
+  if (els.meter.value === value) return
+  // A meter reached with − and + that the menu doesn't name joins it while it is on.
+  els.meter.querySelector('[data-unnamed]')?.remove()
+  if (!COMMON_BEATS[settings.beatUnit].includes(settings.beatsPerBar)) {
+    const option = meterOption(settings)
+    option.dataset.unnamed = ''
+    els.meter.querySelector(`[data-unit="${settings.beatUnit}"]`)!.append(option)
+  }
+  els.meter.value = value
 }
 
 /** While the speed trainer is on, the marking gives way to where it is taking the tempo. */
@@ -307,8 +383,19 @@ function renderPlayState(): void {
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 /** The last beat that reached the speakers; the baton travels from it towards the next. */
 let lastBeat: ClickEvent | null = null
+const swing = new Swing()
+/** The pending frame of the one loop that draws the beat (0 when none). */
+let frameId = 0
+
+/** Draw the beat every frame while playing: one loop, however playback was started. */
+function startFrames(): void {
+  if (frameId === 0) frameId = requestAnimationFrame(frame)
+}
 
 function frame(): void {
+  frameId = 0
+  // The sound before the picture.
+  engine.schedule()
   const clicks = engine.takeAudibleClicks()
   // After a hidden stretch many clicks arrive at once; only the latest beat and sub-click matter.
   const beat = clicks.findLast((click) => click.sub === 0)
@@ -321,13 +408,12 @@ function frame(): void {
 
   if (lastBeat) {
     // Time the swing by when the next beat will actually sound: its scheduled time once known,
-    // until then the tempo this beat was scheduled with (a later tempo change can't move it).
-    const next = engine.nextBeatTime()
-    const length = next !== undefined && next > lastBeat.time ? next - lastBeat.time : lastBeat.beatLength
-    const elapsed = (engine.audibleNow() - lastBeat.time) / length
-    pattern.moveBaton(lastBeat.beat, Math.min(1, elapsed), reducedMotion.matches)
+    // until then where the tempo puts it (none once stopped: the length it was scheduled with).
+    const next = engine.nextBeatTime() ?? lastBeat.time + lastBeat.beatLength
+    if (beat) swing.strike(beat.time, next)
+    pattern.moveBaton(lastBeat.beat, swing.at(engine.audibleNow(), next), reducedMotion.matches)
   }
-  if (engine.playing) requestAnimationFrame(frame)
+  if (engine.playing) startFrames()
 }
 
 function restBaton(): void {
@@ -338,7 +424,11 @@ function restBaton(): void {
 // ---------------------------------------------------------------------------------------------
 // Actions
 
+/** Counts presses of Start and Stop, so a start still waiting for the audio knows it was overtaken. */
+let presses = 0
+
 async function togglePlay(): Promise<void> {
+  const press = ++presses
   if (engine.playing) {
     engine.stop()
     void wakeLock.release()
@@ -356,10 +446,13 @@ async function togglePlay(): Promise<void> {
   renderPlayState()
   try {
     await starting
-    if (!engine.playing) return
-    requestAnimationFrame(frame)
+    // Stopped, or stopped and started again, while the audio was starting (a slow Bluetooth
+    // route): the later press owns the screen lock and the drawing.
+    if (press !== presses || !engine.playing) return
+    startFrames()
     void wakeLock.request()
   } catch {
+    if (press !== presses) return
     endRun()
     showToast('audioError', {
       label: 'retry',
@@ -466,7 +559,11 @@ function applyLanguage(language: Language): void {
   setLanguage(language)
   translatePage()
   buildControls()
+  pieces.render()
   render()
+  // What was last announced is in the other language; the next change says it afresh.
+  clearTimeout(announceTimer)
+  els.bpmStatus.textContent = ''
   dismissToast('otherLanguage')
   renderToast()
   const path = pathFor(language)
@@ -504,15 +601,38 @@ function suggestOtherLanguage(): void {
 const accentHint = new Hint(byId('accent-hint'), 'metronome:accent-hint-seen', storage)
 const trainerHint = new Hint(byId('trainer-hint'), 'metronome:trainer-hint-seen', storage)
 
-function buildControls(): void {
-  els.subdivisions.innerHTML = SUBDIVISIONS.map(
-    (sub) => `
-      <label class="segment" title="${t(`sub.${sub}`)}">
-        <input type="radio" name="subdivision" value="${sub}" aria-label="${t(`sub.${sub}`)}" />
-        ${subdivisionIcon(sub)}
-      </label>`,
-  ).join('')
+const meterOption = (meter: Meter) => new Option(timeSignature(meter).join('/'), meterValue(meter))
 
+/** The common time signatures, grouped by the note that gets the beat. */
+function buildMeters(): void {
+  els.meter.replaceChildren(
+    ...BEAT_UNITS.map((beatUnit) => {
+      const group = document.createElement('optgroup')
+      group.label = t(`beat.${beatUnit}`)
+      group.dataset.unit = beatUnit
+      group.append(...COMMON_BEATS[beatUnit].map((beatsPerBar) => meterOption({ beatUnit, beatsPerBar })))
+      return group
+    }),
+  )
+}
+
+/** The divisions of the beat, written as the notes they are when the beat is this one. */
+function buildSubdivisions(): void {
+  els.subdivisions.dataset.unit = settings.beatUnit
+  els.subdivisions.innerHTML = writtenSubdivisions(settings.beatUnit)
+    .map(
+      ({ id, label, icon }) => `
+      <label class="segment" title="${t(label)}">
+        <input type="radio" name="subdivision" value="${id}" aria-label="${t(label)}" />
+        ${icon}
+      </label>`,
+    )
+    .join('')
+}
+
+function buildControls(): void {
+  buildMeters()
+  buildSubdivisions()
   els.sound.replaceChildren(
     ...SOUNDS.map((id) => new Option(t(`sound.${id}`), id)),
   )
@@ -549,10 +669,15 @@ function bindEvents(): void {
     // An input method is still composing: leave its text alone until it's done.
     if (isComposing) return
     let value = els.bpm.value
-    if (replacing && inputType.startsWith('insert')) value = data ?? value
-    else if (replacing && inputType.startsWith('delete')) value = ''
+    // Where the caret belongs once what isn't a digit (or is one too many) has been dropped.
+    let caret: number | null = tempoDigits(value.slice(0, els.bpm.selectionStart ?? value.length)).length
+    if (replacing && inputType.startsWith('insert')) [value, caret] = [data ?? value, null]
+    else if (replacing && inputType.startsWith('delete')) [value, caret] = ['', null]
     replacing = false
-    showBpm(tempoDigits(value))
+    const digits = tempoDigits(value)
+    const rewritten = digits !== els.bpm.value
+    showBpm(digits)
+    if (rewritten && caret !== null) els.bpm.setSelectionRange(Math.min(caret, digits.length), Math.min(caret, digits.length))
   })
   els.bpm.addEventListener('compositionend', () => {
     replacing = false
@@ -569,7 +694,8 @@ function bindEvents(): void {
     const typed = typingTempo ? tempoDigits(els.bpm.value) : ''
     typingTempo = false
     const bpm = clampBpm(Number(typed))
-    if (typed !== '' && bpm !== settings.bpm) setBpm(bpm)
+    // Typing the tempo a trainer run has just reached still makes it the start.
+    if (typed !== '' && (bpm !== settings.bpm || (runOrigin !== undefined && runOrigin !== bpm))) setBpm(bpm)
     else render()
   })
   // Touching anything else keeps what was typed first, so a tap on + then adds to it.
@@ -581,15 +707,38 @@ function bindEvents(): void {
     true,
   )
 
-  // Scroll on the tempo display to fine-tune (trackpads send many small deltas, so accumulate).
+  // Scroll on the tempo to fine-tune it (trackpads send many small deltas, so accumulate), but
+  // only where it was aimed: over the number, once the pointer has moved onto it, or while the
+  // number is being edited. Scrolling the page past it, the number sliding under a resting
+  // pointer, keeps scrolling the page.
+  let aimed = false
+  let pointerAt = ''
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      const at = `${event.clientX},${event.clientY}`
+      if (at === pointerAt) return // the page moved under the pointer, not the pointer
+      pointerAt = at
+      aimed = event.target instanceof Node && els.mark.contains(event.target)
+    },
+    { capture: true, passive: true },
+  )
+  window.addEventListener('scroll', () => (aimed = false), { passive: true })
   let wheelDelta = 0
-  els.tempo.addEventListener(
+  els.mark.addEventListener(
     'wheel',
     (event) => {
       // Ctrl/⌘ + wheel and trackpad pinch are page zoom; leave them to the browser.
       if (event.ctrlKey || event.metaKey) return
+      if (!aimed && document.activeElement !== els.bpm) return
       event.preventDefault()
       if (document.activeElement === els.bpm) els.bpm.blur()
+      // One notch of a mouse wheel is one BPM; a trackpad's glide is a BPM every 40 px.
+      if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Math.abs(event.deltaY) >= 60) {
+        wheelDelta = 0
+        changeBpm(-Math.sign(event.deltaY))
+        return
+      }
       wheelDelta += event.deltaY
       const steps = Math.trunc(wheelDelta / 40)
       if (steps !== 0) {
@@ -631,6 +780,11 @@ function bindEvents(): void {
   els.fewerBeats.addEventListener('click', () => update({ beatsPerBar: Math.max(MIN_BEATS, settings.beatsPerBar - 1) }))
   els.moreBeats.addEventListener('click', () => update({ beatsPerBar: Math.min(MAX_BEATS, settings.beatsPerBar + 1) }))
 
+  els.meter.addEventListener('change', () => {
+    const [beatUnit, beatsPerBar] = els.meter.value.split(' ')
+    setMeter({ beatUnit: beatUnit as BeatUnit, beatsPerBar: Number(beatsPerBar) })
+  })
+
   els.subdivisions.addEventListener('change', (event) => {
     update({ subdivision: (event.target as HTMLInputElement).value as Subdivision })
   })
@@ -638,7 +792,15 @@ function bindEvents(): void {
     update({ sound: els.sound.value as SoundId })
     void engine.preview(settings.sound)
   })
+  // A menu chosen from by hand gives the keyboard back: Space starts, not opens it again.
+  for (const menu of [els.meter, els.sound]) {
+    menu.addEventListener('change', () => {
+      if (!keyboardInput) menu.blur()
+    })
+  }
   els.volume.addEventListener('input', () => update({ volume: els.volume.valueAsNumber / 100 }))
+  // Let go of the slider and hear the new level (only while stopped: playing, the clicks say it).
+  els.volume.addEventListener('change', () => void engine.preview(settings.sound))
 
   // The transport's toggle and the legend's switch are one setting.
   for (const toggle of [els.trainerToggle, els.trainerSwitch]) {
@@ -659,13 +821,26 @@ function bindEvents(): void {
   // How focus arrived: by keyboard (Tab, arrows) or by pointer (a click or tap). Coming back to
   // the window (after ⌘-Tab, say) focuses the same element again; that isn't a move.
   let focusBeforeLeaving: Element | null = null
-  document.addEventListener('keydown', () => (keyboardInput = true), true)
-  document.addEventListener('pointerdown', () => (keyboardInput = false), true)
+  /**
+   * Tab or an arrow moves the focus. One the page moves itself (once a name is saved) isn't reached
+   * for, unless it moves on from a control that was: Space on a piece's arrow can be pressed again.
+   */
+  let moving = false
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      keyboardInput = true
+      moving = event.key === 'Tab' || event.key.startsWith('Arrow')
+    },
+    true,
+  )
+  // A click or tap on a control, also one that already has focus, hands Space back to Start.
+  document.addEventListener('pointerdown', () => ((keyboardInput = false), (keyboardFocus = null)), true)
   window.addEventListener('blur', () => (focusBeforeLeaving = document.activeElement))
   document.addEventListener('focusin', (event) => {
     const returning = event.target === focusBeforeLeaving
     focusBeforeLeaving = null
-    if (!returning) keyboardFocus = keyboardInput ? event.target : null
+    if (!returning) keyboardFocus = keyboardInput && (moving || keyboardFocus !== null) ? event.target : null
   })
   document.addEventListener('keydown', onKeyDown)
   document.addEventListener('keyup', (event) => {
@@ -702,6 +877,12 @@ function keyboardOwns(target: EventTarget | null): boolean {
   return target === keyboardFocus && target !== els.play && target.matches('button, summary, input[type="radio"], input[type="checkbox"]')
 }
 
+/** T, or the key in its place on a keyboard layout that has no Latin letters (Zhuyin, Cyrillic). */
+function isTapKey(event: KeyboardEvent): boolean {
+  if (event.key === 't' || event.key === 'T') return true
+  return event.code === 'KeyT' && !/^[a-z]$/i.test(event.key)
+}
+
 function onKeyDown(event: KeyboardEvent): void {
   if (event.ctrlKey || event.metaKey || event.altKey) return
   const target = event.target
@@ -711,7 +892,7 @@ function onKeyDown(event: KeyboardEvent): void {
     if (!event.repeat) void togglePlay()
     return
   }
-  if ((event.key === 't' || event.key === 'T') && (target === els.tap || !keyboardOwns(target))) {
+  if (isTapKey(event) && (target === els.tap || !keyboardOwns(target))) {
     if (!event.repeat) tap(event.timeStamp)
     return
   }
@@ -739,4 +920,5 @@ applyLanguage(currentLanguage())
 // On the first visit, under the downbeat: the numerals are the accent controls.
 accentHint.show(() => els.beatButtons.querySelector('.beat[data-index="0"]'), 'below', 700)
 suggestOtherLanguage()
+pieces.readLink()
 setupPwa(els.install, () => engine.playing)

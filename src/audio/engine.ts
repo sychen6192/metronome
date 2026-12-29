@@ -1,12 +1,17 @@
 import { Sequencer, type ClickEvent } from '../core/sequencer'
 import type { Settings, SoundId } from '../core/settings'
-import { renderClicks, type ClickBuffers, type ClickKind } from './sounds'
+import { KIND_GAIN, renderClicks, type ClickBuffers, type ClickKind } from './sounds'
 import type { TimerMessage } from './timer.worker'
 
 /** How often the scheduler runs. */
 const TICK_MS = 25
-/** How far ahead clicks are handed to the audio clock. Must comfortably exceed TICK_MS. */
-const LOOKAHEAD = 0.1
+/**
+ * How far ahead clicks are handed to the audio clock. Must comfortably exceed TICK_MS and the
+ * longest the page is held up on a slow phone (turning it on its side redraws everything, about
+ * 100 ms): scheduling that comes later than this drops a click. What the player changes is heard
+ * after the clicks already handed over, so it can't be much longer either.
+ */
+const LOOKAHEAD = 0.2
 /** Background tabs may only get one timer tick per second, so schedule further ahead there. */
 const HIDDEN_LOOKAHEAD = 1.5
 /** Gap before the first click, so it is never scheduled in the past. */
@@ -18,15 +23,24 @@ const START_DELAY = 0.06
 const LATE_TOLERANCE = 0.005
 /** Let the audio device sleep this long after stopping (saves battery on phones). */
 const SUSPEND_AFTER_MS = 1500
-const LEVEL_GAIN: Record<ClickKind, number> = { accent: 1, normal: 0.7, sub: 0.4 }
+/**
+ * Longest to wait for the audio device to wake. A Bluetooth route can take a second; one that never
+ * answers would otherwise leave the page silent for good, showing that it plays.
+ */
+const WAKE_TIMEOUT_MS = 2000
+/** The audio clock standing still this long means the device has died without saying so. */
+const STALL_LIMIT_MS = 3000
+/** The most one tick adds to that: a computer that slept between two ticks has not stalled. */
+const STALL_STEP_MS = 250
 const MAX_PENDING_VISUALS = 64
 
 /** Perceived loudness is roughly logarithmic; squaring makes the slider feel even. */
 const volumeToGain = (volume: number) => volume * volume
 
 /**
- * Playback changed without the page asking: `interrupted` (phone call, Siri) or `paused` from
- * outside (lock screen, headphones, media keys) stop it; `resumed` restarts it from outside.
+ * Playback changed without the page asking: `interrupted` (phone call, Siri, a lost audio device)
+ * or `paused` from outside (lock screen, headphones, media keys) stop it; `resumed` restarts it
+ * from outside.
  */
 export type ExternalChange = 'interrupted' | 'paused' | 'resumed'
 
@@ -53,8 +67,10 @@ export class MetronomeEngine {
   private scheduling = false
   /** Paused from the lock screen / headphones, so their Play button may resume us. */
   private pausedExternally = false
-  /** Bumped by every start/stop so a start() still awaiting resume() can tell it is stale. */
+  /** Bumped by every start/stop so a start() still waiting for the device can tell it is stale. */
   private generation = 0
+  /** The audio clock at the last tick, and for how long it has stood still. */
+  private clock = { time: 0, seenAt: 0, stalled: 0 }
 
   constructor(
     private readonly getSettings: () => Settings,
@@ -77,19 +93,17 @@ export class MetronomeEngine {
     const generation = ++this.generation
     let ctx: AudioContext
     try {
-      ctx = this.ensureContext()
-      clearTimeout(this.suspendTimer)
-      // Resume even if the state reads 'running': right after the idle suspend() is issued,
-      // Firefox and Safari still report 'running' until it completes, and skipping resume()
-      // would leave the context suspended.
-      await ctx.resume()
+      ctx = await this.wake()
     } catch (error) {
       if (generation === this.generation) this.running = false
       throw error
     }
-    if (generation !== this.generation) return // stopped (or restarted) while resuming
+    if (generation !== this.generation) return // stopped (or restarted) while waking
 
+    // The clicks are rendered before the clock is read, so the first one is never late.
+    this.clicksFor(this.getSettings().sound)
     this.sequencer.start(ctx.currentTime + START_DELAY)
+    this.clock = { time: ctx.currentTime, seenAt: performance.now(), stalled: 0 }
     this.scheduling = true
     this.schedule()
     this.startTimer()
@@ -99,6 +113,14 @@ export class MetronomeEngine {
     this.halt(true)
   }
 
+  /** While playing, go on from the first beat of a new bar, as another piece begins. */
+  restart(): void {
+    if (!this.ctx || !this.scheduling) return
+    this.cancelScheduled()
+    this.sequencer.start(this.ctx.currentTime + START_DELAY)
+    this.schedule()
+  }
+
   /** Stop scheduling; `sleep` lets the audio device suspend once idle. */
   private halt(sleep: boolean): void {
     if (!this.running) return
@@ -106,14 +128,18 @@ export class MetronomeEngine {
     this.scheduling = false
     this.generation++
     this.stopTimer()
-    this.pending = []
+    this.cancelScheduled()
+    if (sleep) this.scheduleSuspend()
+  }
 
+  /** Take back the clicks that haven't begun. */
+  private cancelScheduled(): void {
+    this.pending = []
     const now = this.ctx?.currentTime ?? 0
     for (const [source, startTime] of this.sources) {
       // Clicks already sounding ring out naturally; cutting them would itself click.
       if (startTime > now) source.stop()
     }
-    if (sleep) this.scheduleSuspend()
   }
 
   setVolume(volume: number): void {
@@ -125,10 +151,10 @@ export class MetronomeEngine {
   async preview(sound: SoundId): Promise<void> {
     if (this.running) return
     try {
-      const ctx = this.ensureContext()
-      clearTimeout(this.suspendTimer)
-      await ctx.resume()
-      if (this.running) return // playback started while resuming
+      // This waking is the page's own: after a pause from outside it must not restart playback.
+      this.pausedExternally = false
+      const ctx = await this.wake()
+      if (this.running) return // playback started while waking
       this.play('accent', this.clicksFor(sound), ctx.currentTime + 0.01)
       this.scheduleSuspend()
     } catch {
@@ -141,9 +167,13 @@ export class MetronomeEngine {
     return this.ctx ? this.audibleTime(this.ctx) : 0
   }
 
-  /** When the next beat (not sub-click) will be heard, if it is already scheduled. */
+  /**
+   * When the next beat (not sub-click) will be heard: its scheduled time once it has one, until
+   * then where the tempo now set puts it (a tempo change mid-beat moves it).
+   */
   nextBeatTime(): number | undefined {
-    return this.pending.find((click) => click.sub === 0)?.time
+    const scheduled = this.pending.find((click) => click.sub === 0)?.time
+    return scheduled ?? (this.scheduling ? this.sequencer.nextBeatTime : undefined)
   }
 
   /** Clicks that have reached the speakers since the last call, oldest first. */
@@ -155,7 +185,54 @@ export class MetronomeEngine {
     return this.pending.splice(0, count)
   }
 
+  /**
+   * The audio context, running. One the system has closed, or that doesn't answer, can't be brought
+   * back, so it is given up for a new one, once. (Safari may only let that one sound at the next
+   * tap; the failure this then ends in offers one.)
+   */
+  private async wake(): Promise<AudioContext> {
+    const attempt = async (): Promise<AudioContext> => {
+      const ctx = this.ensureContext()
+      clearTimeout(this.suspendTimer)
+      try {
+        // Resume even if the state reads 'running': right after the idle suspend() is issued,
+        // Firefox and Safari still report 'running' until it completes, and skipping resume()
+        // would leave the context suspended.
+        await withTimeout(ctx.resume(), WAKE_TIMEOUT_MS)
+      } catch (error) {
+        this.discard(ctx)
+        throw error
+      }
+      return ctx
+    }
+    try {
+      return await attempt()
+    } catch {
+      return attempt()
+    }
+  }
+
+  /** Give up a context that no longer works; the next start opens a new one. */
+  private discard(ctx: AudioContext): void {
+    if (ctx !== this.ctx) return
+    this.ctx = this.master = this.levels = this.buffers = null
+    this.sources.clear()
+    if (ctx.state !== 'closed') void ctx.close().catch(() => {})
+  }
+
+  /** The audio device is gone: if playing, stop and say so, rather than play on in silence. */
+  private lose(ctx: AudioContext): void {
+    if (ctx !== this.ctx) return
+    this.discard(ctx)
+    this.pausedExternally = false
+    // Not playing yet, wake() finds out for itself and opens a new one.
+    if (!this.scheduling) return
+    this.halt(false)
+    this.onExternalChange('interrupted')
+  }
+
   private ensureContext(): AudioContext {
+    if (this.ctx?.state === 'closed') this.discard(this.ctx)
     if (this.ctx) return this.ctx
 
     usePlaybackAudioSession()
@@ -166,7 +243,7 @@ export class MetronomeEngine {
 
     const level = (kind: ClickKind) => {
       const gain = ctx.createGain()
-      gain.gain.value = LEVEL_GAIN[kind]
+      gain.gain.value = KIND_GAIN[kind]
       gain.connect(master)
       return gain
     }
@@ -177,16 +254,20 @@ export class MetronomeEngine {
     // The OS can take the audio away while playing; report it rather than showing "playing"
     // while silent. The page only suspends the context itself when stopped, so a suspend while
     // scheduling came from outside.
+    ctx.addEventListener('error', () => this.lose(ctx))
     ctx.addEventListener('statechange', () => {
+      if (ctx !== this.ctx) return
       const state: string = ctx.state
-      if (this.scheduling && state === 'suspended') {
+      if (state === 'closed') {
+        this.lose(ctx)
+      } else if (this.scheduling && state === 'suspended') {
         // Paused from the lock screen, headphones or media keys: a user's choice, not an error.
         // Skip the idle suspend() so the system's Play button can still resume this context.
         this.halt(false)
         this.pausedExternally = true
         this.onExternalChange('paused')
       } else if (this.scheduling && state !== 'running') {
-        // 'interrupted' (phone call, Siri) or 'closed'.
+        // 'interrupted' (phone call, Siri).
         this.halt(true)
         this.onExternalChange('interrupted')
       } else if (state === 'running' && this.pausedExternally && !this.running) {
@@ -205,13 +286,22 @@ export class MetronomeEngine {
     return ctx
   }
 
-  private readonly schedule = (): void => {
+  /**
+   * Hand over every click that is due soon. The timer calls this; so does each frame the page
+   * draws, because one that was held up draws first and hears the timer afterwards. Either may
+   * still come from the last run while a new start waits for the device: not before that is ready.
+   */
+  readonly schedule = (): void => {
     const ctx = this.ctx
-    if (!ctx || !this.running) return
+    if (!ctx || !this.scheduling) return
+    if (this.clockStalled(ctx)) return this.lose(ctx)
 
     const lookahead = document.hidden ? HIDDEN_LOOKAHEAD : LOOKAHEAD
-    this.sequencer.catchUp(ctx.currentTime, LATE_TOLERANCE)
+    // A newly chosen sound is rendered first: what that takes counts as lateness, to be skipped,
+    // not played late.
     const clicks = this.clicksFor(this.getSettings().sound)
+    this.sequencer.followTempo(ctx.currentTime)
+    this.sequencer.catchUp(ctx.currentTime, LATE_TOLERANCE)
 
     for (const event of this.sequencer.scheduleUntil(ctx.currentTime + lookahead)) {
       this.pending.push(event)
@@ -221,6 +311,15 @@ export class MetronomeEngine {
     if (this.pending.length > MAX_PENDING_VISUALS) {
       this.pending.splice(0, this.pending.length - MAX_PENDING_VISUALS)
     }
+  }
+
+  /** Whether the audio clock has stopped, though the context still says that it runs. */
+  private clockStalled(ctx: AudioContext): boolean {
+    const now = performance.now()
+    const since = Math.min(now - this.clock.seenAt, STALL_STEP_MS)
+    const stalled = ctx.currentTime === this.clock.time ? this.clock.stalled + since : 0
+    this.clock = { time: ctx.currentTime, seenAt: now, stalled }
+    return stalled >= STALL_LIMIT_MS
   }
 
   private play(kind: ClickKind, clicks: ClickBuffers, time: number): void {
@@ -284,9 +383,18 @@ export class MetronomeEngine {
   private scheduleSuspend(): void {
     clearTimeout(this.suspendTimer)
     this.suspendTimer = window.setTimeout(() => {
-      if (!this.running) void this.ctx?.suspend()
+      // Refused by a context the system closed meanwhile; the next start replaces that one.
+      if (!this.running) this.ctx?.suspend().catch(() => {})
     }, SUSPEND_AFTER_MS)
   }
+}
+
+/** What `promise` settles to, or a rejection once it has taken `ms`. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The audio device did not answer')), ms)
+    promise.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
 }
 
 /**

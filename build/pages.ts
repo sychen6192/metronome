@@ -3,8 +3,10 @@
  * text written into the HTML at build time (the root is Traditional Chinese, /en/ English), so
  * Google can index both, and every page carries its canonical URL, hreflang alternates, Open
  * Graph tags and structured data. Also the sitemap, robots.txt, 404 page and the English
- * manifest. Used by vite.config.ts; pure functions, so they are unit-tested.
+ * manifest, and the security policy all pages carry. Used by vite.config.ts; pure functions, so
+ * they are unit-tested.
  */
+import { createHash } from 'node:crypto'
 import { messagesFor, type Language, type MessageKey } from '../src/i18n.ts'
 
 /** Where the site lives. */
@@ -34,7 +36,7 @@ export const SITE_NAME = '節拍器 Metronome'
 export const OG_IMAGE = { file: 'og-image.png', width: 1200, height: 630 } as const
 export const THEME_COLOR = '#172036'
 
-const LANGUAGES = Object.keys(PAGES) as Language[]
+export const LANGUAGES = Object.keys(PAGES) as Language[]
 /** Searchers whose language matches neither page get English. */
 const X_DEFAULT: Language = 'en'
 
@@ -202,19 +204,37 @@ export function manifest(language: Language, site: Site) {
   }
 }
 
+/**
+ * What the pages may load: this site's own files and nothing else, so a name or a link somebody
+ * shares can never bring in more. In the page itself, as GitHub Pages sends no headers of ours.
+ * (The structured data is a data block, which the policy doesn't concern.)
+ */
+const POLICY = {
+  'default-src': "'none'",
+  'script-src': "'self'",
+  'worker-src': "'self'",
+  'style-src': "'self'",
+  'font-src': "'self'",
+  'img-src': "'self'",
+  'connect-src': "'self'",
+  'manifest-src': "'self'",
+  'base-uri': "'none'",
+  'form-action': "'none'",
+}
+
+/** The page with its policy, right after the charset: before anything it is about. */
+export function withPolicy(html: string, policy: Readonly<Record<string, string>> = POLICY): string {
+  const content = Object.entries(policy).map(([directive, sources]) => `${directive} ${sources}`).join('; ')
+  const charset = '<meta charset="UTF-8" />'
+  if (!html.includes(charset)) throw new Error('A page without its charset has no place for the security policy')
+  return html.replace(charset, `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${content}" />`)
+}
+
 /** Served for unknown paths (GitHub Pages; Cloudflare with not_found_handling "404-page"). */
 export function notFoundPage(site: Site): string {
   const zh = pagePath(site, 'zh-Hant')
   const en = pagePath(site, 'en')
-  return `<!doctype html>
-<html lang="zh-Hant">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex" />
-    <title>找不到這個頁面 · Page not found</title>
-    <link rel="icon" href="${site.base}favicon.ico" sizes="16x16 32x32 48x48" />
-    <style>
+  const style = `
       :root { color-scheme: dark light; --ground: #172036; --ink: #eceff6; --ink-2: #b4bdd2; --rule: #33405f; }
       @media (prefers-color-scheme: light) { :root { --ground: #f3f5f9; --ink: #172036; --ink-2: #44506c; --rule: #c6cddc; } }
       body { min-height: 100dvh; margin: 0; display: grid; place-items: center; background: var(--ground); color: var(--ink);
@@ -225,7 +245,19 @@ export function notFoundPage(site: Site): string {
       nav { display: flex; gap: 12px; justify-content: center; }
       a { padding: 10px 18px; border: 1.5px solid var(--rule); border-radius: 999px; color: inherit; text-decoration: none; }
       a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-    </style>
+    `
+  // Its style is in the page (it must work at any path), so the policy names that very text.
+  const own = `'sha256-${createHash('sha256').update(style).digest('base64')}'`
+  const policy = { 'default-src': "'none'", 'style-src': own, 'img-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'" }
+  return withPolicy(`<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>找不到這個頁面 · Page not found</title>
+    <link rel="icon" href="${site.base}favicon.ico" sizes="16x16 32x32 48x48" />
+    <style>${style}</style>
   </head>
   <body>
     <main>
@@ -238,5 +270,5 @@ export function notFoundPage(site: Site): string {
     </main>
   </body>
 </html>
-`
+`, policy)
 }

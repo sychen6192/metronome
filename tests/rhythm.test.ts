@@ -39,6 +39,12 @@ describe('nextPulse', () => {
     expect(steps.map((s) => s.at)).toEqual([0, 1 / 3, 2 / 3, 1].map((v) => expect.closeTo(v, 12)))
   })
 
+  it('places sextuplets a sixth of a beat apart', () => {
+    const steps = walk(6, 2, SUBDIVISION_OFFSETS.sextuplet)
+    expect(steps.map((s) => s.at)).toEqual([0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1].map((v) => expect.closeTo(v, 12)))
+    expect(steps.at(-1)).toMatchObject({ beat: 1, sub: 0 })
+  })
+
   it('plays swing as the first and last note of a triplet', () => {
     const steps = walk(4, 4, SUBDIVISION_OFFSETS.swing)
     expect(steps.map((s) => s.at)).toEqual([0, 2 / 3, 1, 5 / 3, 2].map((v) => expect.closeTo(v, 12)))

@@ -19,12 +19,16 @@ export interface ClickEvent {
  * timing rules can be unit tested; the audio engine asks it for every click inside its lookahead
  * window ("A Tale of Two Clocks", web.dev).
  *
- * Settings are read on every step, so tempo, bar length, subdivision and accent changes take
- * effect from the next click without restarting.
+ * Settings are read on every step, so bar length, subdivision and accent changes take effect from
+ * the next click without restarting; a tempo change does at once (see followTempo).
  */
 export class Sequencer {
   private pulse: Pulse = DOWNBEAT
   private nextTime = 0
+  /** Time of the click before that one. */
+  private lastTime = 0
+  /** The tempo that put `nextTime` where it is. */
+  private bpm = 0
   private barsSinceRamp = 0
   private trainerEnabled = false
 
@@ -36,15 +40,39 @@ export class Sequencer {
 
   /** Restart from the first beat of a bar at `time`. */
   start(time: number): void {
+    const settings = this.getSettings()
     this.pulse = DOWNBEAT
-    this.nextTime = time
+    this.nextTime = this.lastTime = time
+    this.bpm = settings.bpm
     this.barsSinceRamp = 0
-    this.trainerEnabled = this.getSettings().trainer.enabled
+    this.trainerEnabled = settings.trainer.enabled
   }
 
   /** Time of the next click that has not been scheduled yet. */
   get nextClickTime(): number {
     return this.nextTime
+  }
+
+  /**
+   * When the next beat (not sub-click) that has not been scheduled yet will sound, at the tempo
+   * now set: the clicks already scheduled keep their times, the rest of the beat follows the tempo.
+   */
+  get nextBeatTime(): number {
+    if (this.pulse.sub === 0) return this.nextTime
+    return this.nextTime + (1 - this.pulse.frac) * beatDuration(this.getSettings().bpm)
+  }
+
+  /**
+   * Make a tempo the user has changed heard at once rather than after the beat in progress, which
+   * at 20 BPM lasts three seconds: what is left of it is played at the new tempo, so the beat goes
+   * on from where it was. Clicks already scheduled keep their times.
+   */
+  followTempo(now: number): void {
+    const { bpm } = this.getSettings()
+    if (bpm === this.bpm) return
+    const from = Math.max(now, this.lastTime)
+    if (this.nextTime > from) this.nextTime = from + (this.nextTime - from) * (this.bpm / bpm)
+    this.bpm = bpm
   }
 
   /**
@@ -89,10 +117,13 @@ export class Sequencer {
       settings.beatsPerBar,
       SUBDIVISION_OFFSETS[settings.subdivision],
     )
+    this.lastTime = this.nextTime
     this.nextTime += beats * beatDuration(settings.bpm)
     this.pulse = pulse
 
     if (countBars && pulse.beat === 0 && pulse.sub === 0) this.onNewBar(settings)
+    // A step of the speed trainer starts at the bar line; the downbeat itself stays where it was.
+    this.bpm = this.getSettings().bpm
   }
 
   private onNewBar(settings: Settings): void {
