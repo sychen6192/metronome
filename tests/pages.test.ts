@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { licences } from '../build/licences'
 import {
   headTags,
   manifest,
@@ -11,8 +13,10 @@ import {
   robots,
   sitemap,
   structuredData,
+  withPolicy,
   type Site,
 } from '../build/pages'
+import { privacyPage } from '../build/privacy'
 import { messagesFor } from '../src/i18n'
 
 const template = readFileSync(fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8')
@@ -207,5 +211,79 @@ describe('notFoundPage', () => {
     expect(html).toContain('<meta name="robots" content="noindex" />')
     expect(html).toContain('href="/metronome/"')
     expect(html).toContain('href="/metronome/en/"')
+  })
+})
+
+describe('withPolicy', () => {
+  const policy = (html: string) => /<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/.exec(html)?.[1]
+
+  it('comes before everything it is about', () => {
+    const html = withPolicy(renderPage(template, 'zh-Hant', ROOT_SITE))
+    const at = html.indexOf('Content-Security-Policy')
+    expect(at).toBeGreaterThan(0)
+    for (const loaded of ['<link', '<script', '<body']) expect(html.indexOf(loaded)).toBeGreaterThan(at)
+  })
+
+  it('allows this site only, and nothing written into the page', () => {
+    const allowed = policy(withPolicy('<meta charset="UTF-8" />'))
+    expect(allowed).toContain("default-src 'none'")
+    expect(allowed).toContain("script-src 'self'")
+    expect(allowed).not.toMatch(/unsafe|https?:|data:|\*/)
+  })
+
+  it('refuses a page it has no place in', () => {
+    expect(() => withPolicy('<p>')).toThrow(/charset/)
+  })
+
+  it('lets the 404 page have exactly the style it is written with', () => {
+    const html = notFoundPage(ROOT_SITE)
+    const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1]
+    expect(policy(html)).toContain(`style-src 'sha256-${createHash('sha256').update(style ?? '').digest('base64')}'`)
+  })
+})
+
+describe.each([PROJECT_SITE, ROOT_SITE])('privacyPage on $url', (site) => {
+  const zh = privacyPage('zh-Hant', site)
+  const en = privacyPage('en', site)
+
+  it('is one page per language, each naming both', () => {
+    const expected = { 'zh-Hant': `${site.url}privacy/`, en: `${site.url}en/privacy/` }
+    for (const [html, language] of [[zh, 'zh-Hant'], [en, 'en']] as const) {
+      expect(html).toContain(`<html lang="${language}">`)
+      expect(html).toContain(`<link rel="canonical" href="${expected[language]}" />`)
+      expect(alternates(html)).toEqual(expected)
+    }
+    expect(body(en).replace('>中文</a>', '')).not.toMatch(CJK)
+  })
+
+  it('leads back to the metronome, and on to the licences', () => {
+    expect(zh).toContain(`<a class="secondary" href="${pagePath(site, 'zh-Hant')}">`)
+    expect(en).toContain(`<a class="secondary" href="${pagePath(site, 'en')}">`)
+    for (const html of [zh, en]) expect(html).toContain(`href="${site.base}licences.txt"`)
+  })
+
+  it('names everything the app stores', () => {
+    const source = readFileSync(fileURLToPath(new URL('../src/main.ts', import.meta.url)), 'utf8')
+    // A new kind of data needs a new line on the page: this list and the page change together.
+    expect(new Set(source.match(/'metronome:[\w:-]+'/g))).toEqual(
+      new Set(["'metronome:accent-hint-seen'", "'metronome:trainer-hint-seen'"]),
+    )
+    for (const kind of ['設定', '曲目', '操作提示', '離線']) expect(zh).toContain(kind)
+  })
+})
+
+describe('licences', () => {
+  const text = licences(fileURLToPath(new URL('..', import.meta.url)))
+
+  it('carries the notice of every font and library in the build', () => {
+    for (const holder of ['Google LLC', 'Anthony Fu', 'VoidZero Inc.', 'Steinberg Media Technologies GmbH', 'Old Standard Project Authors', 'Adobe', 'Ania Kruk']) {
+      expect(text).toContain(holder)
+    }
+    expect(text.match(/SIL OPEN FONT LICENSE/g)).toHaveLength(5)
+    expect(text.match(/obtaining a copy\s+of this software/g)).toHaveLength(3)
+  })
+
+  it('leaves out the licences of tools that are not', () => {
+    expect(text).not.toContain('Bundled dependencies')
   })
 })
