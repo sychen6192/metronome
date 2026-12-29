@@ -11,6 +11,7 @@ import {
   type Subdivision,
 } from './core/rhythm'
 import { SOUNDS, loadSettings, sanitizeSettings, saveSettings, type Settings, type SoundId } from './core/settings'
+import { Swing } from './core/swing'
 import { MAX_BPM, MIN_BPM, TEMPO_CHANGES, TapTempo, clampBpm, stepTempo, tempoChange, tempoMarking } from './core/tempo'
 import { LANGUAGES, browserLanguage, currentLanguage, resolveLanguage, setLanguage, t, translatePage, type Language } from './i18n'
 import { setupPwa } from './platform/pwa'
@@ -323,6 +324,7 @@ function renderPlayState(): void {
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 /** The last beat that reached the speakers; the baton travels from it towards the next. */
 let lastBeat: ClickEvent | null = null
+const swing = new Swing()
 /** The pending frame of the one loop that draws the beat (0 when none). */
 let frameId = 0
 
@@ -345,11 +347,10 @@ function frame(): void {
 
   if (lastBeat) {
     // Time the swing by when the next beat will actually sound: its scheduled time once known,
-    // until then the tempo this beat was scheduled with (a later tempo change can't move it).
-    const next = engine.nextBeatTime()
-    const length = next !== undefined && next > lastBeat.time ? next - lastBeat.time : lastBeat.beatLength
-    const elapsed = (engine.audibleNow() - lastBeat.time) / length
-    pattern.moveBaton(lastBeat.beat, Math.min(1, elapsed), reducedMotion.matches)
+    // until then where the tempo puts it (none once stopped: the length it was scheduled with).
+    const next = engine.nextBeatTime() ?? lastBeat.time + lastBeat.beatLength
+    if (beat) swing.strike(beat.time, next)
+    pattern.moveBaton(lastBeat.beat, swing.at(engine.audibleNow(), next), reducedMotion.matches)
   }
   if (engine.playing) startFrames()
 }

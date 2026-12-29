@@ -69,13 +69,50 @@ describe('Sequencer', () => {
     ])
   })
 
-  it('applies a tempo change from the next click', () => {
+  it('plays the rest of a beat at a tempo changed during it', () => {
+    const { sequencer, set } = setup({ bpm: 20 })
+    sequencer.start(0)
+    sequencer.scheduleUntil(0.15) // the click at 0; the next is due at 3
+    set({ bpm: 200 })
+    sequencer.followTempo(1)
+    // A third of the beat had passed. The two thirds left take 0.2 s at 200 BPM, not 2 s.
+    expect(sequencer.nextBeatTime).toBeCloseTo(1.2, 9)
+    expect(sequencer.scheduleUntil(1.9).map((e) => e.time)).toEqual([1.2, 1.5, 1.8].map((t) => expect.closeTo(t, 9)))
+  })
+
+  it('slows down in the same way, and keeps its place in the beat however often the tempo moves', () => {
+    const { sequencer, set } = setup({ bpm: 120 })
+    sequencer.start(0)
+    sequencer.scheduleUntil(0.1) // next due at 0.5
+    // Dragged there through many tempos within the one moment: only the last one counts.
+    for (const bpm of [110, 90, 75, 60]) {
+      set({ bpm })
+      sequencer.followTempo(0.25)
+    }
+    expect(sequencer.nextClickTime).toBeCloseTo(0.75, 9) // half the beat left, at 60 BPM
+  })
+
+  it('leaves clicks already scheduled alone when the tempo changes', () => {
     const { sequencer, set } = setup({ bpm: 60 })
     sequencer.start(0)
-    sequencer.scheduleUntil(0.5) // click at 0, next at 1
+    sequencer.scheduleUntil(1.05) // up to the click at 1
     set({ bpm: 120 })
-    // The click at 1 was already computed with the old tempo; after it the gap is 0.5 s.
-    expect(sequencer.scheduleUntil(2.1).map((e) => e.time)).toEqual([1, 1.5, 2])
+    sequencer.followTempo(0.95)
+    // A whole beat at 120 after the scheduled click, not a beat measured from now.
+    expect(sequencer.scheduleUntil(2.1).map((e) => e.time)).toEqual([1.5, 2])
+  })
+
+  it('does not move the first click, or one that is already late', () => {
+    const { sequencer, set } = setup({ bpm: 60 })
+    sequencer.start(1)
+    set({ bpm: 200 })
+    sequencer.followTempo(0.95)
+    expect(sequencer.nextClickTime).toBe(1)
+    sequencer.scheduleUntil(1.05)
+    expect(sequencer.nextClickTime).toBeCloseTo(1.3, 9)
+    set({ bpm: 100 })
+    sequencer.followTempo(1.5)
+    expect(sequencer.nextClickTime).toBeCloseTo(1.3, 9)
   })
 
   it('skips missed clicks after falling far behind, staying on the beat grid', () => {
@@ -138,6 +175,16 @@ describe('Sequencer', () => {
       [2.5, 0.5],
     ])
     for (let k = 0; k + 1 < beats.length; k++) expect(beats[k]!.time + beats[k]!.beatLength).toBe(beats[k + 1]!.time)
+  })
+
+  it('does not take a trainer step for a tempo the user changed', () => {
+    const { sequencer, changes } = trainerSetup(60, 2, { enabled: true, step: 60, everyBars: 1, target: 120 })
+    sequencer.start(0)
+    sequencer.scheduleUntil(1.05)
+    expect(changes).toEqual([[2, 120]])
+    // The downbeat keeps the time the bar in progress gives it.
+    sequencer.followTempo(1.1)
+    expect(sequencer.nextClickTime).toBe(2)
   })
 
   it('speed trainer counts bars afresh after being switched off and on', () => {
