@@ -394,6 +394,8 @@ function startFrames(): void {
 
 function frame(): void {
   frameId = 0
+  // The sound before the picture.
+  engine.schedule()
   const clicks = engine.takeAudibleClicks()
   // After a hidden stretch many clicks arrive at once; only the latest beat and sub-click matter.
   const beat = clicks.findLast((click) => click.sub === 0)

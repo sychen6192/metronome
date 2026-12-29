@@ -6,11 +6,12 @@ import type { TimerMessage } from './timer.worker'
 /** How often the scheduler runs. */
 const TICK_MS = 25
 /**
- * How far ahead clicks are handed to the audio clock. Must comfortably exceed TICK_MS, and the
- * longest the page keeps the main thread on a slow phone (redrawing the figure for a new bar,
- * switching language): a tick that comes later than this drops a click.
+ * How far ahead clicks are handed to the audio clock. Must comfortably exceed TICK_MS and the
+ * longest the page is held up on a slow phone (turning it on its side redraws everything, about
+ * 100 ms): scheduling that comes later than this drops a click. What the player changes is heard
+ * after the clicks already handed over, so it can't be much longer either.
  */
-const LOOKAHEAD = 0.15
+const LOOKAHEAD = 0.2
 /** Background tabs may only get one timer tick per second, so schedule further ahead there. */
 const HIDDEN_LOOKAHEAD = 1.5
 /** Gap before the first click, so it is never scheduled in the past. */
@@ -285,7 +286,11 @@ export class MetronomeEngine {
     return ctx
   }
 
-  private readonly schedule = (): void => {
+  /**
+   * Hand over every click that is due soon. The timer calls this; so does each frame the page
+   * draws, because one that was held up draws first and hears the timer afterwards.
+   */
+  readonly schedule = (): void => {
     const ctx = this.ctx
     if (!ctx || !this.running) return
     if (this.clockStalled(ctx)) return this.lose(ctx)

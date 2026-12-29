@@ -139,6 +139,18 @@ describe('playing', () => {
     starts.forEach((time, k) => expect(time).toBeCloseTo(starts[0]! + k * 0.5, 9))
   })
 
+  it('misses nothing when the page is held up for 170 ms and draws before the timer runs', async () => {
+    settings = { ...settings, bpm: 300, subdivision: 'sixteenth' }
+    await engine.start()
+    for (let i = 0; i < 5; i++) {
+      await seconds(0.2)
+      vi.setSystemTime(Date.now() + 170)
+      engine.schedule()
+    }
+    const { starts } = contexts[0]!
+    starts.forEach((time, k) => expect(time).toBeCloseTo(starts[0]! + k * 0.05, 9))
+  })
+
   it('begins another piece on its first beat, and takes back the clicks of the last one', async () => {
     settings = { ...settings, bpm: 240, subdivision: 'sixteenth' }
     await engine.start()
