@@ -6,7 +6,7 @@ const zh = {
   pageDescription:
     '打開就能用的免費線上節拍器，不用下載、不用註冊。指揮拍式圖讓你用眼角就跟得上拍子；支援重音、八分／三連音／十六分／搖擺、打拍測速和加速練習，還能安裝到手機離線使用。',
   ogImageAlt: '節拍器 Metronome：指揮拍式圖與速度記號 ♩ = 120',
-  featureList: '指揮拍式圖、重音與靜音、細分拍（八分、三連音、十六分、搖擺）、打拍測速、加速練習、離線使用、可安裝到主畫面',
+  featureList: '指揮拍式圖、拍號與複拍子、重音與靜音、細分拍（八分、三連音、十六分、搖擺）、打拍測速、加速練習、曲目清單與分享連結、離線使用、可安裝到主畫面',
   otherLanguage: 'This metronome is also in English.',
   switchLanguage: 'English',
   install: '安裝 App',
@@ -116,7 +116,7 @@ const en: Record<MessageKey, string> = {
   pageDescription:
     'A free online metronome that runs in your browser, with no download or sign-up. Follow the beat from the corner of your eye with a conductor’s beat pattern. Accents, subdivisions, tap tempo, a speed trainer, and it works offline.',
   ogImageAlt: 'Metronome: a conductor’s beat pattern and the tempo mark ♩ = 120',
-  featureList: 'Conductor beat patterns, accented and muted beats, subdivisions (eighths, triplets, sixteenths, swing), tap tempo, speed trainer, works offline, installable',
+  featureList: 'Conductor beat patterns, time signatures and compound time, accented and muted beats, subdivisions (eighths, triplets, sixteenths, swing), tap tempo, speed trainer, saved pieces shared as links, works offline, installable',
   otherLanguage: '這個節拍器也有中文版。',
   switchLanguage: '中文',
   install: 'Install app',

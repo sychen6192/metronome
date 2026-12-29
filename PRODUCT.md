@@ -28,13 +28,17 @@ Sample-accurate Web Audio timing (lookahead scheduling on the audio clock, visua
 ## Capabilities and Constraints
 
 - Tempo 20–300 BPM: slider, ± buttons with hold-to-repeat, wheel, arrow keys, tap tempo; Italian tempo marking shown.
-- 1–16 beats per bar, each beat accent / normal / mute; subdivisions: quarter, eighth, triplet, sixteenth, swing.
+- Time signatures in 2, 4 and 8, compound time included (6/8 in two or in six), each with its usual accents; any bar of 1–16 beats, each beat accent / normal / mute.
+- Subdivisions named for the notes the beat is made of: two, three or four to a plain beat, and swing; eighths, sixteenths or long and short to a dotted one.
 - Four synthesised sounds (click, wood block, beep, cowbell), volume.
 - Speed trainer: step the tempo towards a target every N bars.
+- Pieces: the tempo, time signature, accents, subdivision and trainer kept under a name, up to 200, a tap away while playing; reordered, renamed, updated, shared as a link that carries them whole.
 - Keyboard shortcuts: Space start/stop, ↑/↓ tempo (Shift ±10), T tap.
 - Languages: Traditional Chinese and English, auto-detected from the browser with a manual switch.
 - Light and dark themes following the system.
 - PWA: static build (Vite + TypeScript, no UI framework), offline service worker, deployed to GitHub Pages and Cloudflare Workers.
+- Nothing about the player is collected: no cookies, analytics or requests to other sites, which each page's own security policy enforces and the browser tests check. Settings and pieces stay in the browser. The page on privacy and licences (`build/privacy.ts`) says so and must stay true.
+- Every change is tested in Chromium, Firefox and WebKit, phones included: timing under load, offline use, updates, accessibility.
 
 ## Brand Commitments
 
