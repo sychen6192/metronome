@@ -1,15 +1,8 @@
 import './style.css'
 import { MetronomeEngine } from './audio/engine'
+import { BEAT_UNITS, COMMON_BEATS, carrySubdivision, meterAccents, timeSignature, type BeatUnit, type Meter } from './core/meter'
 import type { ClickEvent } from './core/sequencer'
-import {
-  MAX_BEATS,
-  MIN_BEATS,
-  SUBDIVISIONS,
-  SUBDIVISION_OFFSETS,
-  cycleAccent,
-  resizeAccents,
-  type Subdivision,
-} from './core/rhythm'
+import { MAX_BEATS, MIN_BEATS, SUBDIVISION_OFFSETS, cycleAccent, resizeAccents, type Subdivision } from './core/rhythm'
 import { SOUNDS, loadSettings, sanitizeSettings, saveSettings, type Settings, type SoundId } from './core/settings'
 import { Swing } from './core/swing'
 import { MAX_BPM, MIN_BPM, TEMPO_CHANGES, TapTempo, clampBpm, stepTempo, tempoChange, tempoMarking } from './core/tempo'
@@ -18,7 +11,7 @@ import { setupPwa } from './platform/pwa'
 import { ScreenWakeLock } from './platform/wakeLock'
 import { BeatPattern } from './ui/beatPattern'
 import { Hint } from './ui/hints'
-import { subdivisionIcon } from './ui/notation'
+import { BEAT_NOTE, writtenSubdivisions } from './ui/notation'
 import { declineToast, dismissToast, render as renderToast, showToast } from './ui/toast'
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -28,7 +21,9 @@ const els = {
   beatButtons: byId('beat-buttons'),
   bpm: byId<HTMLInputElement>('bpm'),
   bpmStatus: byId('bpm-status'),
+  tempo: byId('tempo'),
   mark: document.querySelector<HTMLElement>('.metronome-mark')!,
+  markNotes: document.querySelectorAll<HTMLElement>('.mark-note'),
   marking: byId('marking'),
   direction: byId('direction'),
   directionChange: byId('direction-change'),
@@ -46,8 +41,10 @@ const els = {
   trainerToggle: byId<HTMLButtonElement>('trainer-toggle'),
   fewerBeats: byId<HTMLButtonElement>('fewer-beats'),
   moreBeats: byId<HTMLButtonElement>('more-beats'),
-  beatsValue: byId<HTMLOutputElement>('beats-value'),
-  captionBeats: byId('caption-beats'),
+  meter: byId<HTMLSelectElement>('meter'),
+  meterStatus: byId<HTMLOutputElement>('meter-status'),
+  signatureUpper: byId('signature-upper'),
+  signatureLower: byId('signature-lower'),
   subdivisions: byId('subdivisions'),
   sound: byId<HTMLSelectElement>('sound'),
   volume: byId<HTMLInputElement>('volume'),
@@ -226,6 +223,15 @@ function showBpm(value: string): void {
 
 const changeBpm = (delta: number) => setBpm(clampBpm(settings.bpm + delta))
 
+/** Another time signature starts with its own accents; the subdivision stays the same notes. */
+function setMeter(meter: Meter): void {
+  update({
+    ...meter,
+    accents: meterAccents(meter),
+    subdivision: carrySubdivision(settings.subdivision, settings.beatUnit, meter.beatUnit),
+  })
+}
+
 function setTrainer(enabled: boolean, from?: Element): void {
   update({ trainer: { ...settings.trainer, enabled } })
   // Switched on while playing, the run starts here; switched off, the tempo reached stays.
@@ -263,11 +269,9 @@ function render(): void {
   els.pattern.style.setProperty('--release', `${Math.min(160, Math.round(21_000 / settings.bpm))}ms`)
 
   renderBeats()
-  els.beatsValue.value = String(settings.beatsPerBar)
-  els.captionBeats.textContent = String(settings.beatsPerBar)
-  els.fewerBeats.disabled = settings.beatsPerBar <= MIN_BEATS
-  els.moreBeats.disabled = settings.beatsPerBar >= MAX_BEATS
+  renderMeter()
 
+  if (els.subdivisions.dataset.unit !== settings.beatUnit) buildSubdivisions()
   for (const radio of els.subdivisions.querySelectorAll<HTMLInputElement>('input')) {
     radio.checked = radio.value === settings.subdivision
   }
@@ -291,6 +295,32 @@ function render(): void {
     else link.removeAttribute('aria-current')
   }
   renderPlayState()
+}
+
+const meterValue = ({ beatsPerBar, beatUnit }: Meter) => `${beatUnit} ${beatsPerBar}`
+
+/** The time signature, and the note its beat is wherever a metronome mark is set. */
+function renderMeter(): void {
+  const [upper, lower] = timeSignature(settings)
+  els.signatureUpper.textContent = String(upper)
+  els.signatureLower.textContent = String(lower)
+  els.meterStatus.value = `${upper}/${lower}`
+  els.fewerBeats.disabled = settings.beatsPerBar <= MIN_BEATS
+  els.moreBeats.disabled = settings.beatsPerBar >= MAX_BEATS
+
+  els.tempo.dataset.unit = settings.beatUnit
+  for (const note of els.markNotes) note.textContent = BEAT_NOTE[settings.beatUnit]
+
+  const value = meterValue(settings)
+  if (els.meter.value === value) return
+  // A meter reached with − and + that the menu doesn't name joins it while it is on.
+  els.meter.querySelector('[data-unnamed]')?.remove()
+  if (!COMMON_BEATS[settings.beatUnit].includes(settings.beatsPerBar)) {
+    const option = meterOption(settings)
+    option.dataset.unnamed = ''
+    els.meter.querySelector(`[data-unit="${settings.beatUnit}"]`)!.append(option)
+  }
+  els.meter.value = value
 }
 
 /** While the speed trainer is on, the marking gives way to where it is taking the tempo. */
@@ -539,15 +569,38 @@ function suggestOtherLanguage(): void {
 const accentHint = new Hint(byId('accent-hint'), 'metronome:accent-hint-seen', storage)
 const trainerHint = new Hint(byId('trainer-hint'), 'metronome:trainer-hint-seen', storage)
 
-function buildControls(): void {
-  els.subdivisions.innerHTML = SUBDIVISIONS.map(
-    (sub) => `
-      <label class="segment" title="${t(`sub.${sub}`)}">
-        <input type="radio" name="subdivision" value="${sub}" aria-label="${t(`sub.${sub}`)}" />
-        ${subdivisionIcon(sub)}
-      </label>`,
-  ).join('')
+const meterOption = (meter: Meter) => new Option(timeSignature(meter).join('/'), meterValue(meter))
 
+/** The common time signatures, grouped by the note that gets the beat. */
+function buildMeters(): void {
+  els.meter.replaceChildren(
+    ...BEAT_UNITS.map((beatUnit) => {
+      const group = document.createElement('optgroup')
+      group.label = t(`beat.${beatUnit}`)
+      group.dataset.unit = beatUnit
+      group.append(...COMMON_BEATS[beatUnit].map((beatsPerBar) => meterOption({ beatUnit, beatsPerBar })))
+      return group
+    }),
+  )
+}
+
+/** The divisions of the beat, written as the notes they are when the beat is this one. */
+function buildSubdivisions(): void {
+  els.subdivisions.dataset.unit = settings.beatUnit
+  els.subdivisions.innerHTML = writtenSubdivisions(settings.beatUnit)
+    .map(
+      ({ id, label, icon }) => `
+      <label class="segment" title="${t(label)}">
+        <input type="radio" name="subdivision" value="${id}" aria-label="${t(label)}" />
+        ${icon}
+      </label>`,
+    )
+    .join('')
+}
+
+function buildControls(): void {
+  buildMeters()
+  buildSubdivisions()
   els.sound.replaceChildren(
     ...SOUNDS.map((id) => new Option(t(`sound.${id}`), id)),
   )
@@ -695,6 +748,11 @@ function bindEvents(): void {
   els.fewerBeats.addEventListener('click', () => update({ beatsPerBar: Math.max(MIN_BEATS, settings.beatsPerBar - 1) }))
   els.moreBeats.addEventListener('click', () => update({ beatsPerBar: Math.min(MAX_BEATS, settings.beatsPerBar + 1) }))
 
+  els.meter.addEventListener('change', () => {
+    const [beatUnit, beatsPerBar] = els.meter.value.split(' ')
+    setMeter({ beatUnit: beatUnit as BeatUnit, beatsPerBar: Number(beatsPerBar) })
+  })
+
   els.subdivisions.addEventListener('change', (event) => {
     update({ subdivision: (event.target as HTMLInputElement).value as Subdivision })
   })
@@ -702,6 +760,12 @@ function bindEvents(): void {
     update({ sound: els.sound.value as SoundId })
     void engine.preview(settings.sound)
   })
+  // A menu chosen from by hand gives the keyboard back: Space starts, not opens it again.
+  for (const menu of [els.meter, els.sound]) {
+    menu.addEventListener('change', () => {
+      if (!keyboardInput) menu.blur()
+    })
+  }
   els.volume.addEventListener('input', () => update({ volume: els.volume.valueAsNumber / 100 }))
   // Let go of the slider and hear the new level (only while stopped: playing, the clicks say it).
   els.volume.addEventListener('change', () => void engine.preview(settings.sound))

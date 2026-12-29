@@ -40,6 +40,18 @@ describe('sanitizeSettings', () => {
     expect(sanitizeSettings({}).language).toBe('auto')
   })
 
+  it('reads settings saved before meters had a beat unit as counted in quarters', () => {
+    const settings = sanitizeSettings({ bpm: 90, beatsPerBar: 6, subdivision: 'eighth' })
+    expect(settings).toMatchObject({ bpm: 90, beatsPerBar: 6, beatUnit: 'quarter', subdivision: 'eighth' })
+  })
+
+  it('only accepts a subdivision the beat has', () => {
+    expect(sanitizeSettings({ beatUnit: 'dotted-quarter', subdivision: 'sextuplet' }).subdivision).toBe('sextuplet')
+    expect(sanitizeSettings({ beatUnit: 'dotted-quarter', subdivision: 'sixteenth' }).subdivision).toBe('quarter')
+    expect(sanitizeSettings({ beatUnit: 'quarter', subdivision: 'sextuplet' }).subdivision).toBe('quarter')
+    expect(sanitizeSettings({ beatUnit: 'whole' }).beatUnit).toBe('quarter')
+  })
+
   it('keeps the accent pattern in sync with the bar length', () => {
     const settings = sanitizeSettings({ beatsPerBar: 3, accents: ['mute', 'bogus'] })
     expect(settings.accents).toEqual(['mute', 'normal', 'normal'])

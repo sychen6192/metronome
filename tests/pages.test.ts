@@ -52,7 +52,7 @@ describe.each([PROJECT_SITE, ROOT_SITE])('renderPage on $url', (site) => {
       expect(html).toContain(`<meta name="description" content="${messages.pageDescription}" />`)
       expect(html).toContain(`<meta name="apple-mobile-web-app-title" content="${messages.appTitle}" />`)
       expect(html).toContain(`data-i18n="subdivision">${messages.subdivision}</span>`)
-      expect(html).toContain(`data-i18n-label="beats" aria-label="${messages.beats}"`)
+      expect(html).toContain(`data-i18n-label="meter" aria-label="${messages.meter}"`)
       expect(html).toContain(`data-i18n="accentHint">${messages.accentHint}</span>`)
     }
   })

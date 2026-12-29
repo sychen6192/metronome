@@ -44,12 +44,12 @@ describe.each(SOUNDS)('%s sound', (sound) => {
     expect(normal! - sub!).toBeGreaterThan(3)
   })
 
-  it('never clips at full volume, however closely the clicks overlap', () => {
-    // Sixteenths at 300 BPM, 50 ms apart, every beat accented: the tails pile up on the next click.
-    const spacing = SAMPLE_RATE * 0.05
-    const mix = new Float32Array(spacing * 24)
-    for (let click = 0; click < 16; click++) {
-      const kind = click % 4 === 0 ? 'accent' : 'sub'
+  it.each([4, 6])('never clips at full volume, however closely the clicks overlap (%i to a beat)', (perBeat) => {
+    // The fastest there is, 300 BPM, every beat accented: the tails pile up on the next click.
+    const spacing = Math.round((SAMPLE_RATE * 0.2) / perBeat)
+    const mix = new Float32Array(SAMPLE_RATE * 2)
+    for (let click = 0; click < 4 * perBeat; click++) {
+      const kind = click % perBeat === 0 ? 'accent' : 'sub'
       samples(clicks, kind).forEach((sample, i) => (mix[click * spacing + i]! += sample * KIND_GAIN[kind]))
     }
     expect(peak(mix)).toBeLessThan(1)

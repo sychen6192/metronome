@@ -1,4 +1,5 @@
-export const SUBDIVISIONS = ['quarter', 'eighth', 'triplet', 'sixteenth', 'swing'] as const
+/** How a beat is divided, named for what the notes are when the beat is a quarter (see meter.ts). */
+export const SUBDIVISIONS = ['quarter', 'eighth', 'triplet', 'sixteenth', 'swing', 'sextuplet'] as const
 export type Subdivision = (typeof SUBDIVISIONS)[number]
 
 /** Where each click falls inside one beat, as a fraction of the beat. */
@@ -9,6 +10,7 @@ export const SUBDIVISION_OFFSETS: Record<Subdivision, readonly number[]> = {
   sixteenth: [0, 1 / 4, 2 / 4, 3 / 4],
   // Shuffle feel: the off-beat is the last note of a triplet.
   swing: [0, 2 / 3],
+  sextuplet: [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6],
 }
 
 export const ACCENTS = ['accent', 'normal', 'mute'] as const

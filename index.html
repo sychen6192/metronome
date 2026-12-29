@@ -53,12 +53,16 @@
               <div id="beat-buttons" class="beat-buttons" role="group" data-i18n-label="beatsGroup" aria-label="小節拍點"></div>
             </div>
             <figcaption class="caption">
-              <span class="meter" role="group" data-i18n-label="beats" aria-label="拍數">
+              <span class="meter" role="group" data-i18n-label="meter" aria-label="拍號">
                 <button id="fewer-beats" class="step small" type="button" data-i18n-label="fewerBeats" aria-label="減少拍數">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
                 </button>
-                <span class="time-signature" aria-hidden="true"><span id="caption-beats">4</span><span>4</span></span>
-                <output id="beats-value" class="sr-only" aria-live="polite">4</output>
+                <!-- The signature is a menu of the common ones, the system's own laid over it unseen. -->
+                <span class="signature">
+                  <span class="time-signature" aria-hidden="true"><span id="signature-upper">4</span><span id="signature-lower">4</span></span>
+                  <select id="meter" data-i18n-label="meter" aria-label="拍號"></select>
+                </span>
+                <output id="meter-status" class="sr-only" aria-live="polite">4/4</output>
                 <button id="more-beats" class="step small" type="button" data-i18n-label="moreBeats" aria-label="增加拍數">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
                 </button>

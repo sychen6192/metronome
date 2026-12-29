@@ -3,11 +3,11 @@
 src/fonts/metronome-engraved.woff2, from Bravura (SIL OFL 1.1, Steinberg): the app sets its tempo,
 time signature and tuplet numerals in engraved music type. This keeps only the glyphs it uses:
 the SMuFL time-signature digits (U+E080-E089, also mapped to ASCII 0-9 so the page text stays
-plain digits), the metronome-mark notes (U+ECA5 quarter, U+ECA7 eighth, U+ECB7 dot) and the
-tuplet 3 (U+E883). Bravura centres the digits on a staff line; here they are raised to sit on the
-baseline and given one width (tabular, so the tempo doesn't shift as it changes), and the
-music-sized vertical metrics are replaced with text-like ones, so the font lays out like ordinary
-text in CSS.
+plain digits), the metronome-mark notes (U+ECA3 half, U+ECA5 quarter, U+ECA7 eighth, U+ECB7 dot)
+and the tuplet 3 (U+E883). Bravura centres the digits on a staff line; here they are raised to sit
+on the baseline and given one width (tabular, so the tempo doesn't shift as it changes), the dot
+takes the space that sets it apart from its note, and the music-sized vertical metrics are replaced
+with text-like ones, so the font lays out like ordinary text in CSS.
 
 Bravura's Reserved Font Name means a modified version must not be called "Bravura", so the subset
 is renamed "Metronome Engraved". Its licence is in src/fonts/LICENSE-Bravura.txt.
@@ -105,27 +105,39 @@ SANS_SKIP = '±'
 TIME_SIG_DIGITS = [0xE080 + i for i in range(10)]
 # Bravura's digits span -250..250 (centred on the staff line); this puts them on 0..500.
 STAFF_TO_BASELINE = 250
-METRONOME_MARKS = [0xECA5, 0xECA7, 0xECB7]
+METRONOME_MARKS = [0xECA3, 0xECA5, 0xECA7, 0xECB7]
+DOT = 0xECB7
+# From the notehead to its dot; Bravura leaves this to the music software.
+DOT_SPACE = 90
 TUPLET_THREE = 0xE883
+
+
+def move_glyphs(font: TTFont, moves: dict[str, tuple[float, float, int]]) -> None:
+    """Shift each named glyph by (dx, dy) and give it a new advance width."""
+    top = font['CFF '].cff.topDictIndex[0]
+    char_strings = top.CharStrings
+    glyph_set = font.getGlyphSet()
+    rebuilt = {}
+    for name, (dx, dy, width) in moves.items():
+        private = char_strings[name].private
+        pen = T2CharStringPen(width - private.nominalWidthX, glyph_set)
+        glyph_set[name].draw(TransformPen(pen, (1, 0, 0, 1, dx, dy)))
+        rebuilt[name] = (pen.getCharString(private=private, globalSubrs=top.GlobalSubrs), (width, int(font['hmtx'][name][1] + dx + 0.5)))
+    for name, (char_string, metrics) in rebuilt.items():
+        char_strings[name] = char_string
+        font['hmtx'][name] = metrics
 
 
 def retune_digits(font: TTFont, names: list[str]) -> None:
     """Raise the digits from the staff line onto the baseline and centre each in one width."""
-    top = font['CFF '].cff.topDictIndex[0]
-    char_strings = top.CharStrings
-    glyph_set = font.getGlyphSet()
-    width = max(font['hmtx'][name][0] for name in names)
-    rebuilt = {}
-    for name in names:
-        advance, lsb = font['hmtx'][name]
-        dx = (width - advance) / 2
-        private = char_strings[name].private
-        pen = T2CharStringPen(width - private.nominalWidthX, glyph_set)
-        glyph_set[name].draw(TransformPen(pen, (1, 0, 0, 1, dx, STAFF_TO_BASELINE)))
-        rebuilt[name] = (pen.getCharString(private=private, globalSubrs=top.GlobalSubrs), int(lsb + dx + 0.5))
-    for name, (char_string, lsb) in rebuilt.items():
-        char_strings[name] = char_string
-        font['hmtx'][name] = (width, lsb)
+    advances = {name: font['hmtx'][name][0] for name in names}
+    width = max(advances.values())
+    move_glyphs(font, {name: ((width - advance) / 2, STAFF_TO_BASELINE, width) for name, advance in advances.items()})
+
+
+def space_dot(font: TTFont, name: str) -> None:
+    """Set the dot apart from the note before it."""
+    move_glyphs(font, {name: (DOT_SPACE, 0, font['hmtx'][name][0] + DOT_SPACE)})
 
 
 def main(source: str) -> None:
@@ -144,6 +156,7 @@ def main(source: str) -> None:
     subsetter.subset(font)
 
     retune_digits(font, [cmap[cp] for cp in TIME_SIG_DIGITS])
+    space_dot(font, cmap[DOT])
 
     # ASCII digits render as the engraved time-signature digits.
     for table in font['cmap'].tables:
@@ -160,7 +173,8 @@ def main(source: str) -> None:
     os2.fsSelection |= 1 << 7  # USE_TYPO_METRICS
 
     rename(font, FAMILY, 'MetronomeEngraved-Regular', 'Bravura by Steinberg Media Technologies GmbH',
-           '(glyph subset, ASCII digit mapping, digits on the baseline at one width, vertical metrics). '
+           '(glyph subset, ASCII digit mapping, digits on the baseline at one width, space before the dot, '
+           'vertical metrics). '
            'Not the original Bravura.')
 
     save(font, OUT)
