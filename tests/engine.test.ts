@@ -18,6 +18,8 @@ class FakeContext extends EventTarget {
   frozen = false
   /** Start times of the clicks scheduled (not the silent sample that unlocks old iPhones). */
   readonly starts: number[] = []
+  /** Start times of the clicks taken back before they began. */
+  readonly cancelled: number[] = []
   private readonly device: Device
   private readonly openedAt = Date.now()
 
@@ -70,14 +72,16 @@ class FakeContext extends EventTarget {
   }
 
   createBufferSource() {
-    const { starts } = this
+    const { starts, cancelled } = this
+    let begins = 0
     return {
       buffer: null as { length: number } | null,
       onended: null,
       connect() {},
       disconnect() {},
-      stop() {},
+      stop: () => void cancelled.push(begins),
       start(when = 0) {
+        begins = when
         if (this.buffer && this.buffer.length > 1) starts.push(when)
       },
     }
@@ -133,6 +137,34 @@ describe('playing', () => {
     const { starts } = contexts[0]!
     expect(starts.length).toBeGreaterThanOrEqual(6)
     starts.forEach((time, k) => expect(time).toBeCloseTo(starts[0]! + k * 0.5, 9))
+  })
+
+  it('begins another piece on its first beat, and takes back the clicks of the last one', async () => {
+    settings = { ...settings, bpm: 240, subdivision: 'sixteenth' }
+    await engine.start()
+    await seconds(1)
+    const { starts, cancelled } = contexts[0]!
+    const switched = contexts[0]!.currentTime
+    const old = starts.splice(0)
+    settings = { ...settings, bpm: 60, beatsPerBar: 3, subdivision: 'quarter' }
+    engine.restart()
+    const upcoming = old.filter((time) => time > switched)
+    expect(upcoming.length).toBeGreaterThan(0)
+    expect(cancelled).toEqual(upcoming)
+    await seconds(3.5)
+    expect(starts).toHaveLength(4)
+    starts.forEach((time, k) => expect(time).toBeCloseTo(switched + 0.06 + k, 9))
+    expect(engine.takeAudibleClicks().map(({ beat }) => beat)).toEqual([0, 1, 2, 0])
+  })
+
+  it('stays silent when asked for another piece while stopped', async () => {
+    engine.restart()
+    await engine.start()
+    engine.stop()
+    const played = contexts[0]!.starts.length
+    engine.restart()
+    await seconds(1)
+    expect(contexts[0]!.starts).toHaveLength(played)
   })
 
   it('plays a tempo changed mid-beat without waiting for the next beat', async () => {

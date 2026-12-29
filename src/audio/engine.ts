@@ -112,6 +112,14 @@ export class MetronomeEngine {
     this.halt(true)
   }
 
+  /** While playing, go on from the first beat of a new bar, as another piece begins. */
+  restart(): void {
+    if (!this.ctx || !this.scheduling) return
+    this.cancelScheduled()
+    this.sequencer.start(this.ctx.currentTime + START_DELAY)
+    this.schedule()
+  }
+
   /** Stop scheduling; `sleep` lets the audio device suspend once idle. */
   private halt(sleep: boolean): void {
     if (!this.running) return
@@ -119,14 +127,18 @@ export class MetronomeEngine {
     this.scheduling = false
     this.generation++
     this.stopTimer()
-    this.pending = []
+    this.cancelScheduled()
+    if (sleep) this.scheduleSuspend()
+  }
 
+  /** Take back the clicks that haven't begun. */
+  private cancelScheduled(): void {
+    this.pending = []
     const now = this.ctx?.currentTime ?? 0
     for (const [source, startTime] of this.sources) {
       // Clicks already sounding ring out naturally; cutting them would itself click.
       if (startTime > now) source.stop()
     }
-    if (sleep) this.scheduleSuspend()
   }
 
   setVolume(volume: number): void {

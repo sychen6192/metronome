@@ -164,6 +164,31 @@
             </div>
           </div>
 
+          <!-- The pieces being practised, set like a concert programme (src/ui/pieces.ts). -->
+          <div class="pieces" role="group" aria-labelledby="pieces-label">
+            <div class="pieces-head">
+              <span id="pieces-label" class="label" data-i18n="pieces">曲目</span>
+              <div id="pieces-actions" class="pieces-actions">
+                <button id="piece-update" class="text-button ruled" type="button" data-i18n="pieceUpdate" hidden>更新</button>
+                <button id="piece-add" class="text-button" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
+                  <span id="piece-add-label" data-i18n="pieceSave">存下目前設定</span>
+                </button>
+                <button id="pieces-share" class="text-button" type="button" data-i18n="piecesShare" hidden>分享全部</button>
+                <button id="pieces-edit" class="text-button" type="button" data-i18n="piecesEdit" hidden>編輯</button>
+              </div>
+              <form id="piece-form" class="piece-form" hidden>
+                <input id="piece-name" type="text" required maxlength="60" autocomplete="off" enterkeyhint="done" data-i18n-label="pieceName" aria-label="曲名" />
+                <button class="text-button filled" type="submit" data-i18n="save">儲存</button>
+                <button id="piece-cancel" class="icon-button" type="button" data-i18n-label="cancel" aria-label="取消">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                </button>
+              </form>
+            </div>
+            <ol id="piece-list" class="piece-list" role="list" hidden></ol>
+            <span id="pieces-status" class="sr-only" aria-live="polite"></span>
+          </div>
+
           <!-- Buy Me a Coffee's own button: their yellow, their cup (Simple Icons, CC0) and lettering. -->
           <p class="support">
             <a class="coffee" href="https://buymeacoffee.com/sychen6192" target="_blank" rel="noopener" lang="en">

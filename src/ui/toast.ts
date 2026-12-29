@@ -13,6 +13,10 @@ export interface ToastOptions {
   lang?: string
   /** Stays until closed even without an action (steps to follow at leisure). */
   sticky?: boolean
+  /** What fills the {places} of the message. */
+  vars?: Record<string, string | number>
+  /** Goes by itself after this many ms, action and all (an undo nobody needed). */
+  expires?: number
 }
 
 interface Toast extends ToastOptions {
@@ -26,9 +30,10 @@ const actionButton = document.getElementById('toast-action') as HTMLButtonElemen
 const closeButton = document.getElementById('toast-close') as HTMLButtonElement
 
 /**
- * Toasts with an action (e.g. "Reload" for an update) stay until used or dismissed, and are never
- * lost: a newer one shows on top and the older one returns afterwards. A plain message shows over
- * them for a few seconds, unless one that needs the user arrives after it.
+ * Toasts with an action (e.g. "Reload" for an update) stay until used or dismissed, unless they say
+ * when they expire, and are never lost: a newer one shows on top and the older one returns
+ * afterwards. A plain message shows over them for a few seconds, unless one that needs the user
+ * arrives after it.
  */
 const persistent: Toast[] = []
 let transient: Toast | null = null
@@ -57,15 +62,29 @@ export function showToast(message: MessageKey, action?: ToastAction, options: To
   if (action || options.sticky) {
     clearTransient()
     dismissToast(message)
-    persistent.push({ message, action, ...options })
+    const item: Toast = { message, action, ...options }
+    persistent.push(item)
+    if (options.expires !== undefined) window.setTimeout(expire, options.expires, item)
   } else {
     clearTransient()
-    transient = { message }
+    transient = { message, vars: options.vars }
     hideTimer = window.setTimeout(() => {
       transient = null
       render()
     }, 4000)
   }
+  render()
+}
+
+/** Its time is up, unless the user is just reaching for it. */
+function expire(item: Toast): void {
+  const index = persistent.indexOf(item)
+  if (index === -1) return
+  if (index === persistent.length - 1 && toast.matches(':hover, :focus-within')) {
+    window.setTimeout(expire, 2000, item)
+    return
+  }
+  persistent.splice(index, 1)
   render()
 }
 
@@ -101,7 +120,7 @@ export function render(): void {
   const current = transient ?? persistent.at(-1)
   toast.hidden = !current
   if (!current) return
-  text.textContent = t(current.message)
+  text.textContent = t(current.message, current.vars)
   actionButton.hidden = !current.action
   actionButton.textContent = current.action ? t(current.action.label) : ''
   for (const part of [text, actionButton]) {

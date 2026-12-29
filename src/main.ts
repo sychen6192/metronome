@@ -1,6 +1,7 @@
 import './style.css'
 import { MetronomeEngine } from './audio/engine'
 import { BEAT_UNITS, COMMON_BEATS, carrySubdivision, meterAccents, timeSignature, type BeatUnit, type Meter } from './core/meter'
+import type { PieceSettings } from './core/pieces'
 import type { ClickEvent } from './core/sequencer'
 import { MAX_BEATS, MIN_BEATS, SUBDIVISION_OFFSETS, cycleAccent, resizeAccents, type Subdivision } from './core/rhythm'
 import { SOUNDS, loadSettings, sanitizeSettings, saveSettings, type Settings, type SoundId } from './core/settings'
@@ -12,6 +13,7 @@ import { ScreenWakeLock } from './platform/wakeLock'
 import { BeatPattern } from './ui/beatPattern'
 import { Hint } from './ui/hints'
 import { BEAT_NOTE, writtenSubdivisions } from './ui/notation'
+import { PieceList } from './ui/pieces'
 import { declineToast, dismissToast, render as renderToast, showToast } from './ui/toast'
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -161,8 +163,7 @@ function saveNow(): void {
   if (saveTimer === undefined) return
   clearTimeout(saveTimer)
   saveTimer = undefined
-  // Mid-run, the tempo kept is the one the run started from, as Stop would leave it.
-  const mine: Settings = runOrigin === undefined ? settings : { ...settings, bpm: runOrigin }
+  const mine = settled()
   const changed = Object.fromEntries([...unsaved].map((key) => [key, mine[key]]))
   unsaved.clear()
   saveSettings(storage(), sanitizeSettings({ ...loadSettings(storage()), ...changed }))
@@ -173,6 +174,11 @@ function saveNow(): void {
  * user's tempo: Stop returns here. A tempo set by hand during the run becomes the new start.
  */
 let runOrigin: number | undefined
+
+/** The settings as Stop would leave them: mid-run, with the tempo the run started from. */
+function settled(): Settings {
+  return runOrigin === undefined ? settings : { ...settings, bpm: runOrigin }
+}
 
 function beginRun(): void {
   runOrigin = settings.trainer.enabled ? settings.bpm : undefined
@@ -239,6 +245,28 @@ function setTrainer(enabled: boolean, from?: Element): void {
   if (enabled && from) trainerHint.show(from, 'above')
 }
 
+const pieces = new PieceList({ storage, settings: settled, open: openPiece, address: () => location.origin + pathFor(currentLanguage()) })
+
+/** Set the metronome to a piece. While playing, it begins on its first beat. */
+function openPiece(piece: PieceSettings): void {
+  // The tempo a run of the last piece started from goes with that piece.
+  runOrigin = undefined
+  update(piece)
+  announceTempo()
+  if (engine.playing) {
+    beginRun()
+    restBaton()
+    engine.restart()
+  }
+  if (!keyboardInput) showStage()
+}
+
+/** Bring the tempo and Start back on screen: a piece is chosen from the list at the foot of the page. */
+function showStage(): void {
+  if (els.tempo.getBoundingClientRect().top >= 0 && els.play.getBoundingClientRect().bottom <= window.innerHeight) return
+  window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'instant' : 'smooth' })
+}
+
 // ---------------------------------------------------------------------------------------------
 // Rendering
 
@@ -295,6 +323,7 @@ function render(): void {
     else link.removeAttribute('aria-current')
   }
   renderPlayState()
+  pieces.refresh()
 }
 
 const meterValue = ({ beatsPerBar, beatUnit }: Meter) => `${beatUnit} ${beatsPerBar}`
@@ -528,6 +557,7 @@ function applyLanguage(language: Language): void {
   setLanguage(language)
   translatePage()
   buildControls()
+  pieces.render()
   render()
   // What was last announced is in the other language; the next change says it afresh.
   clearTimeout(announceTimer)
@@ -789,14 +819,23 @@ function bindEvents(): void {
   // How focus arrived: by keyboard (Tab, arrows) or by pointer (a click or tap). Coming back to
   // the window (after ⌘-Tab, say) focuses the same element again; that isn't a move.
   let focusBeforeLeaving: Element | null = null
-  document.addEventListener('keydown', () => (keyboardInput = true), true)
+  /** Tab or an arrow moves the focus; one the page moves itself (once a name is saved) isn't reached for. */
+  let moving = false
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      keyboardInput = true
+      moving = event.key === 'Tab' || event.key.startsWith('Arrow')
+    },
+    true,
+  )
   // A click or tap on a control, also one that already has focus, hands Space back to Start.
   document.addEventListener('pointerdown', () => ((keyboardInput = false), (keyboardFocus = null)), true)
   window.addEventListener('blur', () => (focusBeforeLeaving = document.activeElement))
   document.addEventListener('focusin', (event) => {
     const returning = event.target === focusBeforeLeaving
     focusBeforeLeaving = null
-    if (!returning) keyboardFocus = keyboardInput ? event.target : null
+    if (!returning) keyboardFocus = keyboardInput && moving ? event.target : null
   })
   document.addEventListener('keydown', onKeyDown)
   document.addEventListener('keyup', (event) => {
@@ -876,4 +915,5 @@ applyLanguage(currentLanguage())
 // On the first visit, under the downbeat: the numerals are the accent controls.
 accentHint.show(() => els.beatButtons.querySelector('.beat[data-index="0"]'), 'below', 700)
 suggestOtherLanguage()
+pieces.readLink()
 setupPwa(els.install, () => engine.playing)

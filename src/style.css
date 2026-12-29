@@ -82,7 +82,10 @@
   --accent-struck-edge: var(--ink);
   --topbar-h: 60px;
 
-  --sans: 'Metronome Sans TC', system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  /* Text that isn't the interface's own (names people type): in the system's
+     face whole, rather than ours for the few characters it has. */
+  --system: system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --sans: 'Metronome Sans TC', var(--system);
   --score: 'Old Standard TT', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --engraved: 'Metronome Engraved', var(--score);
   --wordmark: 'Old Standard TT', 'Metronome Wordmark', var(--score);
@@ -1239,7 +1242,9 @@ button svg {
 
 /* Typed values are ink like the select's; no spinner arrows (the field is narrow, and the arrow
    keys still step it). */
-.trainer-grid input {
+.trainer-grid input,
+.piece-form input,
+.piece-edit input {
   width: 100%;
   min-height: 46px;
   padding: 0 12px;
@@ -1260,6 +1265,176 @@ button svg {
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
+}
+
+/* The pieces, set like a concert programme: the name, a leader, then the signature and tempo it is
+   played at. */
+.pieces {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pieces-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+}
+
+.pieces-head .label {
+  flex: none;
+}
+
+/* The last button's words end at the band's edge, its touch area goes past it. */
+.pieces-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: -10px;
+}
+
+/* The band's controls share one corner. */
+.pieces .text-button {
+  border-radius: 10px;
+}
+
+.text-button.ruled {
+  border: 1.5px solid var(--rule);
+  color: var(--ink);
+}
+
+.text-button.filled {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.piece-form {
+  display: flex;
+  flex: 0 1 420px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.piece-form input,
+.piece-edit input {
+  min-width: 0;
+  min-height: 44px;
+  font-family: var(--system);
+  font-size: 1rem;
+}
+
+.piece-form input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+}
+
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--ink-2);
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.piece-form .icon-button {
+  margin-right: -10px;
+}
+
+.piece-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each row's fill reaches past the text on both sides, where the current piece's mark hangs. */
+.piece {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 24px);
+  min-height: 48px;
+  margin: 0 -12px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  text-align: start;
+  transition: background-color 140ms ease-out;
+}
+
+.piece[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.piece-name {
+  min-width: 0;
+  font-family: var(--system);
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.piece[aria-current] .piece-name {
+  font-weight: 700;
+}
+
+.piece-leader {
+  flex: 1;
+  min-width: 14px;
+  height: 2px;
+  margin-top: 9px;
+  background: radial-gradient(circle at 1px 1px, var(--ink-3) 0.9px, transparent 1.1px) right center / 7px 2px repeat-x;
+}
+
+.piece .time-signature {
+  flex: none;
+  font-size: 1.5rem;
+}
+
+.piece-mark {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.1em;
+  min-width: 2.6em;
+  font-family: var(--engraved);
+  font-size: 1.875rem;
+  line-height: 0.6;
+}
+
+.piece-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding: 4px 0;
+}
+
+.piece-edit input {
+  flex: 1 1 9.5rem;
+}
+
+.piece-tools {
+  display: flex;
+  flex: none;
+  margin: 0 -10px 0 auto;
 }
 
 /* The thanks at the foot of the band is Buy Me a Coffee's own button, kept small: their yellow,
@@ -1308,7 +1483,7 @@ button svg {
   .step:hover:not(:disabled),
   .secondary:hover,
   .segment:hover,
-  .text-button:hover {
+  .text-button:not(.filled):hover {
     background: var(--ground-2);
   }
 
@@ -1316,12 +1491,15 @@ button svg {
     background: var(--ground-2);
   }
 
-  .settings .step:hover:not(:disabled),
-  .settings .segment:hover:not(:has(input:checked)) {
+  .settings .segment:hover:not(:has(input:checked)),
+  .settings .text-button:not(.filled):hover,
+  .icon-button:hover:not(:disabled),
+  .piece:hover {
     background: var(--ground-3);
   }
 
-  .coffee:hover {
+  .coffee:hover,
+  .text-button.filled:hover {
     filter: brightness(0.94);
   }
 
@@ -1479,6 +1657,17 @@ button svg {
     gap: 8px;
   }
 
+  /* Its buttons go under the label where they no longer fit beside it. */
+  .pieces-head {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-top: 10px;
+  }
+
+  .piece-form {
+    flex-basis: 100%;
+  }
+
   .tempo {
     --step: 46px;
   }
@@ -1503,12 +1692,12 @@ button svg {
 
 /* Narrow screens: the install button keeps its icon; its label stays for screen readers. */
 @media (max-width: 400px) {
-  .text-button {
+  #install {
     justify-content: center;
     min-width: 44px;
   }
 
-  .text-button span {
+  #install span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1548,6 +1737,20 @@ button svg {
   .settings > .trainer .trainer-grid {
     align-self: center;
   }
+
+  /* The programme runs on over the same two columns. */
+  .settings > .pieces {
+    grid-column: 1 / -1;
+  }
+
+  .piece-list {
+    columns: 2;
+    column-gap: 32px;
+  }
+
+  .piece-list li {
+    break-inside: avoid;
+  }
 }
 
 /* Wide screens: the playing area keeps to the middle and the legend gets more air. */
@@ -1564,6 +1767,10 @@ button svg {
   .settings {
     column-gap: 48px;
     padding: 8px 32px 12px;
+  }
+
+  .piece-list {
+    column-gap: 48px;
   }
 
   /* Under the language switch, and no wider than leaves the middle of the figure, where the
@@ -1699,6 +1906,15 @@ button svg {
   line-height: 1;
 }
 
+.no-engraved .piece .time-signature {
+  font-size: 1rem;
+}
+
+.no-engraved .piece-mark {
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
 /* The tuplet 3 of the subdivision icons comes from the engraved face too. */
 .tuplet-plain,
 .no-engraved .tuplet {
@@ -1759,12 +1975,17 @@ button svg {
   .select,
   .switch,
   .trainer-grid input,
+  .piece-form input,
+  .piece-edit input,
+  .text-button.ruled,
+  .text-button.filled,
   .coffee,
   .language {
     border-color: ButtonText;
   }
 
-  .switch::after {
+  .switch::after,
+  .piece[aria-current]::before {
     forced-color-adjust: none;
     background: ButtonText;
   }
