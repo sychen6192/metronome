@@ -84,6 +84,7 @@ export class PieceList {
   private editing = false
   /** Whether the browser keeps the list. If not, it lives as long as the page does. */
   private kept = true
+  private askedToPersist = false
 
   constructor(private readonly host: PieceListHost) {
     this.programme = loadProgramme(host.storage())
@@ -310,11 +311,17 @@ export class PieceList {
       return
     }
     this.change((programme) => addPiece(programme, { name, ...pieceSettings(this.host.settings()) }))
-    // Asked for as something is saved: a phone short of space then leaves it alone.
-    void navigator.storage?.persist?.().catch(() => false)
+    this.askToPersist()
     this.closeForm()
     this.render()
     this.focusCurrent()
+  }
+
+  /** A phone short of space then leaves the list alone. Once a visit: Firefox puts it to the player. */
+  private askToPersist(): void {
+    if (this.askedToPersist) return
+    this.askedToPersist = true
+    void navigator.storage?.persist?.().catch(() => false)
   }
 
   private rename(field: HTMLInputElement): void {

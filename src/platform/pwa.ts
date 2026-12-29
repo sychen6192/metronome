@@ -12,15 +12,23 @@ const UPDATE_CHECK_MS = 60 * 60 * 1000
 export function setupPwa(installButton: HTMLButtonElement, isPlaying: () => boolean): void {
   // Updates wait for the user to press "Reload" so a new version never interrupts playback.
   let reloadRequested = false
+  let registration: ServiceWorkerRegistration | undefined
+  const takeUpdate = () => {
+    const next = registration?.waiting
+    if (!next) return window.location.reload() // another window has already let it in
+    reloadRequested = true
+    if (!navigator.serviceWorker.controller) {
+      // On the first visit no service worker runs this page yet, so none hands it on to the next
+      // (onNeedReload below is never called): open the new version once it is in place.
+      next.addEventListener('statechange', () => {
+        if (next.state === 'activated') window.location.reload()
+      })
+    }
+    void updateServiceWorker(true)
+  }
   const updateServiceWorker = registerSW({
     onNeedRefresh() {
-      showToast('updateAvailable', {
-        label: 'reload',
-        run: () => {
-          reloadRequested = true
-          void updateServiceWorker(true)
-        },
-      })
+      showToast('updateAvailable', { label: 'reload', run: takeUpdate })
     },
     // The new version took over. That also happens when "Reload" was pressed in another window
     // of the app, so only reload here if this window asked for it or isn't playing.
@@ -36,11 +44,12 @@ export function setupPwa(installButton: HTMLButtonElement, isPlaying: () => bool
       // language); the choice matters more than this note, so the note isn't shown over it.
       if (!actionPending()) showToast('offlineReady')
     },
-    onRegisteredSW(_url, registration) {
+    onRegisteredSW(_url, registered) {
+      registration = registered
       // An installed app can stay open for days; check for new versions periodically.
-      if (!registration) return
       setInterval(() => {
-        if (navigator.onLine && !registration.installing) void registration.update()
+        if (!navigator.onLine || !registered || registered.installing) return
+        registered.update().catch(() => {}) // out of reach after all: the next check may get through
       }, UPDATE_CHECK_MS)
     },
   })

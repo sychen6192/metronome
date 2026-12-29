@@ -19,7 +19,8 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   webServer: {
-    command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
+    // A server of its own, so also beside one from `npm run preview`.
+    command: `npx vite build && npx vite preview --port ${PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${PORT}/`,
   },
   projects: [

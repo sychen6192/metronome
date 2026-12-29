@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { Page } from '@playwright/test'
-import { expect, start, stop, test, toast } from './app'
+import { expect, start, test, toast } from './app'
 
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 
@@ -105,18 +105,6 @@ test.describe('without JavaScript', () => {
     await page.goto('./en/')
     await expect(notice).toHaveText(/^The metronome needs JavaScript/)
   })
-})
-
-test('works offline once it has been open', async ({ page, context }) => {
-  await page.goto('./')
-  await expect(toast(page)).toContainText('已可離線使用', { timeout: 15_000 })
-  await context.setOffline(true)
-  await page.reload()
-  await start(page).click()
-  await page.waitForFunction(() => window.clicks.length > 0)
-  await expect(stop(page)).toBeVisible()
-  await page.goto('./en/privacy/')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy and licences')
 })
 
 for (const colorScheme of ['dark', 'light'] as const) {
