@@ -4,6 +4,8 @@ dev-dist
 *.log
 .DS_Store
 coverage
+test-results
+playwright-report
 .wrangler
 
 # impeccable: machine-local state (shared config, surface briefs and design.json stay tracked)

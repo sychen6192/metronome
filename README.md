@@ -24,6 +24,7 @@ Twin app: [Tuner](https://github.com/sychen6192/tuner), a chromatic tuner on the
 npm install
 npm run dev       # dev server
 npm test          # unit tests
+npm run e2e       # the build in real browsers (first: npx playwright install)
 npm run build     # typecheck + build to dist/
 npm run preview   # serve the build (the service worker runs here only)
 ```
