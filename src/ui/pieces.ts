@@ -1,5 +1,6 @@
 import { timeSignature } from '../core/meter'
 import {
+  MAX_NAME,
   MAX_PIECES,
   PIECES_KEY,
   addPiece,
@@ -106,10 +107,11 @@ export class PieceList {
     })
     byId('piece-cancel').addEventListener('click', () => this.closeForm(this.addButton))
     // An app on the home screen can't be opened by a link (iPhone), so a link can be pasted here.
-    this.nameField.addEventListener('paste', (event) => {
-      const link = SHARED.exec(event.clipboardData?.getData('text') ?? '')
-      if (!link) return
-      event.preventDefault()
+    // On input: some keyboards put the clipboard in as if it were typed. (cleanName keeps a name short;
+    // a limit on the field would cut the link.)
+    this.nameField.addEventListener('input', () => {
+      const link = SHARED.exec(this.nameField.value)
+      if (!link || link[1] === '') return
       this.closeForm(this.addButton)
       this.receive(decodePieces(link[1]!), 'asked')
     })
@@ -170,12 +172,17 @@ export class PieceList {
     if (changed) this.updateButton.setAttribute('aria-label', t('pieceUpdateLabel', { name: current.name }))
   }
 
-  /** Pieces in the address (a shared link was opened): taken out of it, and offered. */
+  /**
+   * Pieces in the address (a shared link was opened), offered. They stay in it until the offer is
+   * taken or closed, so opening the page again (a new version, another browser) doesn't lose them.
+   */
   readLink(): void {
     const link = SHARED.exec(location.hash)
-    if (!link) return
-    history.replaceState(history.state, '', location.pathname + location.search)
-    this.receive(decodePieces(link[1]!), 'offer')
+    if (link) this.receive(decodePieces(link[1]!), 'offer')
+  }
+
+  private clearLink(): void {
+    if (SHARED.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search)
   }
 
   // -------------------------------------------------------------------------------------------
@@ -211,7 +218,7 @@ export class PieceList {
     const name = element('input', '')
     name.type = 'text'
     name.value = piece.name
-    name.maxLength = this.nameField.maxLength
+    name.maxLength = MAX_NAME
     name.autocomplete = 'off'
     name.enterKeyHint = 'done'
     name.setAttribute('aria-label', t('pieceName'))
@@ -393,12 +400,20 @@ export class PieceList {
 
   /** Pieces from a link: `offer` them (the link was opened) or add them (it was pasted here). */
   private receive(pieces: NewPiece[] | null, how: 'offer' | 'asked'): void {
-    if (!pieces) return showToast('linkBroken')
+    if (!pieces) {
+      this.clearLink()
+      return showToast('linkBroken')
+    }
     const add = () => (pieces.length === 1 ? this.addOne(pieces[0]!) : this.addSeveral(pieces))
     if (how === 'asked') return add()
-    const action = { label: 'addShared', run: add } as const
-    if (pieces.length === 1) showToast('sharedPiece', action, { vars: { name: pieces[0]!.name } })
-    else showToast('sharedPieces', action, { vars: { n: pieces.length } })
+    const taken = () => {
+      this.clearLink()
+      add()
+    }
+    const action = { label: 'addShared', run: taken } as const
+    const dismissed = () => this.clearLink()
+    if (pieces.length === 1) showToast('sharedPiece', action, { vars: { name: pieces[0]!.name }, dismissed })
+    else showToast('sharedPieces', action, { vars: { n: pieces.length }, dismissed })
   }
 
   /** One piece is there to be played: it is added and opened. */
@@ -417,7 +432,10 @@ export class PieceList {
     this.change((programme) => receivePieces(programme, received))
     this.render()
     const n = this.programme.pieces.length - before
-    if (n === 0) showToast('piecesKnown')
+    const full = received.some((piece) => !findPiece(this.programme.pieces, piece))
+    if (full && n === 0) showToast('piecesFull', undefined, { vars: { n: MAX_PIECES } })
+    else if (full) showToast('piecesPartly', undefined, { vars: { n, total: received.length, max: MAX_PIECES } })
+    else if (n === 0) showToast('piecesKnown')
     else if (n === 1) showToast('pieceAdded')
     else showToast('piecesAdded', undefined, { vars: { n } })
     this.list.scrollIntoView({ block: 'center' })

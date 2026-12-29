@@ -85,6 +85,18 @@ describe('a programme', () => {
   })
 })
 
+describe('a full list', () => {
+  const full = receivePieces(empty, Array.from({ length: MAX_PIECES }, (_, i) => piece(`Piece ${i}`)))
+
+  it('loses nothing when a deletion is taken back after another piece was added', () => {
+    const [first] = full.pieces
+    const over = restorePiece(addPiece(removePiece(full, first!.id), piece('New')), first!, 0)
+    expect(sanitizeProgramme(JSON.parse(JSON.stringify(over)))).toEqual(over)
+    expect(names(over).at(-1)).toBe('New')
+    expect(addPiece(over, piece('One more'))).toBe(over)
+  })
+})
+
 describe('sameSettings', () => {
   it('compares what a piece keeps, and nothing else', () => {
     const settings = defaultSettings()
@@ -165,6 +177,14 @@ describe('sharing pieces in a link', () => {
 
   it('gives back the very same pieces', () => {
     expect(decodePieces(encodePieces(shared))).toEqual(shared)
+  })
+
+  it('knows its own pieces again, whatever a speed trainer that is off is set to', () => {
+    const { trainer } = defaultSettings()
+    const own = receivePieces(empty, [piece('A', { trainer: { ...trainer, step: 10, target: 200 } })])
+    expect(receivePieces(own, decodePieces(encodePieces(own.pieces))!).pieces).toEqual(own.pieces)
+    const switchedOn = piece('A', { trainer: { ...trainer, enabled: true, step: 10, target: 200 } })
+    expect(receivePieces(own, [switchedOn]).pieces).toHaveLength(2)
   })
 
   it('is safe to put in an address, and short', () => {

@@ -821,7 +821,10 @@ function bindEvents(): void {
   // How focus arrived: by keyboard (Tab, arrows) or by pointer (a click or tap). Coming back to
   // the window (after ⌘-Tab, say) focuses the same element again; that isn't a move.
   let focusBeforeLeaving: Element | null = null
-  /** Tab or an arrow moves the focus; one the page moves itself (once a name is saved) isn't reached for. */
+  /**
+   * Tab or an arrow moves the focus. One the page moves itself (once a name is saved) isn't reached
+   * for, unless it moves on from a control that was: Space on a piece's arrow can be pressed again.
+   */
   let moving = false
   document.addEventListener(
     'keydown',
@@ -837,7 +840,7 @@ function bindEvents(): void {
   document.addEventListener('focusin', (event) => {
     const returning = event.target === focusBeforeLeaving
     focusBeforeLeaving = null
-    if (!returning) keyboardFocus = keyboardInput && moving ? event.target : null
+    if (!returning) keyboardFocus = keyboardInput && (moving || keyboardFocus !== null) ? event.target : null
   })
   document.addEventListener('keydown', onKeyDown)
   document.addEventListener('keyup', (event) => {

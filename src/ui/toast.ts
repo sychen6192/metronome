@@ -61,7 +61,8 @@ actionButton.addEventListener('click', () => {
 export function showToast(message: MessageKey, action?: ToastAction, options: ToastOptions = {}): void {
   if (action || options.sticky) {
     clearTransient()
-    dismissToast(message)
+    // The same message again replaces the first, except where each is about something of its own (an undo).
+    if (options.expires === undefined) dismissToast(message)
     const item: Toast = { message, action, ...options }
     persistent.push(item)
     if (options.expires !== undefined) window.setTimeout(expire, options.expires, item)

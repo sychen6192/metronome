@@ -52,7 +52,8 @@ function sanitizePiece(raw: unknown): NewPiece | null {
 export function sanitizeProgramme(raw: unknown): Programme {
   if (!isRecord(raw) || !Array.isArray(raw.pieces)) return EMPTY
   const pieces: Piece[] = []
-  for (const item of raw.pieces.slice(0, MAX_PIECES) as unknown[]) {
+  // All of them, also past MAX_PIECES: that limits adding, and an undo may go one over it.
+  for (const item of raw.pieces as unknown[]) {
     const piece = sanitizePiece(item)
     if (!piece) continue
     const id = isRecord(item) && typeof item.id === 'string' && item.id !== '' ? item.id : ''
@@ -133,9 +134,10 @@ export function receivePieces(programme: Programme, received: readonly NewPiece[
   return { ...programme, pieces }
 }
 
-/** The piece with this name and these very settings. */
+/** The piece that a link would write the same: the numbers of a speed trainer that is off don't count. */
 export function findPiece(pieces: readonly Piece[], piece: NewPiece): Piece | undefined {
-  return pieces.find((other) => other.name === piece.name && sameSettings(other, piece))
+  const written = JSON.stringify(row(piece))
+  return pieces.find((other) => other.name === piece.name && JSON.stringify(row(other)) === written)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -160,9 +162,9 @@ const LINK_VERSION = 1
 /** Far more than MAX_PIECES take: a longer text isn't one of ours. */
 const MAX_LINK = 100_000
 
-/** Pieces as short text for a link. A speed trainer that is off isn't sent along. */
-export function encodePieces(pieces: readonly NewPiece[]): string {
-  const rows = pieces.map(({ name, bpm, beatsPerBar, beatUnit, subdivision, accents, trainer }) => [
+/** One piece as a link writes it. A speed trainer that is off isn't sent along. */
+function row({ name, bpm, beatsPerBar, beatUnit, subdivision, accents, trainer }: NewPiece): unknown[] {
+  return [
     name,
     bpm,
     beatsPerBar,
@@ -170,8 +172,12 @@ export function encodePieces(pieces: readonly NewPiece[]): string {
     SUBDIVISION_CODES[subdivision],
     accents.map((accent) => ACCENT_CODES[accent]).join(''),
     ...(trainer.enabled ? [trainer.step, trainer.everyBars, trainer.target] : []),
-  ])
-  const bytes = new TextEncoder().encode(JSON.stringify([LINK_VERSION, ...rows]))
+  ]
+}
+
+/** Pieces as short text for a link. */
+export function encodePieces(pieces: readonly NewPiece[]): string {
+  const bytes = new TextEncoder().encode(JSON.stringify([LINK_VERSION, ...pieces.map(row)]))
   const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
@@ -183,9 +189,9 @@ export function decodePieces(text: string): NewPiece[] | null {
     const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0))
     const data: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
     if (!Array.isArray(data) || data[0] !== LINK_VERSION) return null
-    const pieces = data.slice(1, MAX_PIECES + 1).flatMap((row: unknown) => {
-      if (!Array.isArray(row)) return []
-      const [name, bpm, beatsPerBar, unit, subdivision, accents, step, everyBars, target] = row as unknown[]
+    const pieces = data.slice(1, MAX_PIECES + 1).flatMap((item: unknown) => {
+      if (!Array.isArray(item)) return []
+      const [name, bpm, beatsPerBar, unit, subdivision, accents, step, everyBars, target] = item as unknown[]
       const piece = sanitizePiece({
         name,
         bpm,

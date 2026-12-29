@@ -151,6 +151,22 @@ describe('playing', () => {
     starts.forEach((time, k) => expect(time).toBeCloseTo(starts[0]! + k * 0.05, 9))
   })
 
+  it('plays nothing of the last run when stopped and started between two frames', async () => {
+    settings = { ...settings, bpm: 300, subdivision: 'sixteenth' }
+    await engine.start()
+    await seconds(1)
+    const { starts } = contexts[0]!
+    vi.setSystemTime(Date.now() + 100) // the page held up, with both presses waiting
+    engine.stop()
+    starts.length = 0
+    const starting = engine.start()
+    const pressed = contexts[0]!.currentTime
+    engine.schedule() // the frame still to come from before
+    await starting
+    expect(starts[0]).toBeCloseTo(pressed + 0.06, 9)
+    starts.forEach((time, k) => expect(time).toBeCloseTo(starts[0]! + k * 0.05, 9))
+  })
+
   it('begins another piece on its first beat, and takes back the clicks of the last one', async () => {
     settings = { ...settings, bpm: 240, subdivision: 'sixteenth' }
     await engine.start()

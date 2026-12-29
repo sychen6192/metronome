@@ -104,6 +104,36 @@ test.describe('with pieces', () => {
     expect(await names(page)).toEqual(['小步舞曲', '望春風（慢練）', 'Gigue'])
   })
 
+  test('takes back every deletion, the last one first', async ({ page }) => {
+    await page.goto('./')
+    await page.getByRole('button', { name: '編輯', exact: true }).click()
+    await page.getByRole('button', { name: '刪除「小步舞曲」' }).click()
+    await page.getByRole('button', { name: '刪除「望春風」' }).click()
+    await page.getByRole('button', { name: '完成' }).click()
+    await toast(page).getByRole('button', { name: '復原' }).click()
+    expect(await names(page)).toEqual(['Gigue', '望春風'])
+    await expect(toast(page)).toContainText('已刪除「小步舞曲」')
+    await toast(page).getByRole('button', { name: '復原' }).click()
+    expect(await names(page)).toEqual(['小步舞曲', 'Gigue', '望春風'])
+  })
+
+  test('is edited with the keyboard: Space presses the same button again', async ({ page }) => {
+    await page.goto('./')
+    await page.getByRole('button', { name: '編輯', exact: true }).click()
+    const up = page.getByRole('button', { name: '上移「望春風」' })
+    // Safari's Tab passes over buttons; there it is Alt and Tab.
+    for (const key of ['Tab', 'Alt+Tab']) {
+      if (await up.evaluate((button) => button === document.activeElement)) break
+      await page.getByRole('textbox', { name: '曲名' }).nth(2).press(key)
+    }
+    await expect(up).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(page.locator('#pieces-status')).toHaveText('「望春風」移到第 2 首')
+    await page.keyboard.press('Space')
+    await expect(page.locator('#pieces-status')).toHaveText('「望春風」移到第 1 首')
+    await expect(start(page)).toBeVisible()
+  })
+
   test('shares one piece as a link that somebody else can add', async ({ page, browser, baseURL }) => {
     await page.goto('./')
     await page.getByRole('button', { name: '編輯', exact: true }).click()
@@ -116,12 +146,15 @@ test.describe('with pieces', () => {
     const theirs = await context.newPage()
     await theirs.goto(link!)
     await expect(toast(theirs)).toContainText('收到曲目「Gigue」')
-    expect(new URL(theirs.url()).hash).toBe('')
     await expect(tempo(theirs)).toHaveValue('120')
+    // Still offered when the page opens again before it was added (a new version, say).
+    await theirs.reload()
+    await expect(toast(theirs)).toContainText('收到曲目「Gigue」')
     await toast(theirs).getByRole('button', { name: '加入' }).click()
     await expect(tempo(theirs)).toHaveValue('72')
     expect(await signature(theirs)).toBe('12/8')
     await expect(piece(theirs, 'Gigue')).toHaveAttribute('aria-current', 'true')
+    expect(new URL(theirs.url()).hash).toBe('')
 
     // The same link again adds nothing twice.
     await theirs.goto(link!)
@@ -140,11 +173,8 @@ test.describe('with pieces', () => {
     await page.getByRole('button', { name: '完成' }).click()
 
     await page.getByRole('button', { name: '新增', exact: true }).click()
-    await page.getByRole('textbox', { name: '曲名' }).evaluate((field, text) => {
-      // Not every browser lets a page make a paste event with something in it.
-      const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } })
-      field.dispatchEvent(paste)
-    }, `看這個：${link}`)
+    // In one go but with no paste event, as some phone keyboards put the clipboard in.
+    await page.getByRole('textbox', { name: '曲名' }).fill(`看這個：${link}`)
     await expect(toast(page)).toContainText('已加入 2 首曲目')
     expect(await names(page)).toEqual(['小步舞曲', 'Gigue', '望春風'])
   })
@@ -158,6 +188,21 @@ test.describe('with pieces', () => {
     await save(page, '第五首')
     await expect(piece(other, '第五首')).toBeVisible()
     expect(await names(other)).toEqual(['小步舞曲', 'Gigue', '望春風', '第四首', '第五首'])
+  })
+})
+
+test.describe('with room for one more', () => {
+  test.use({ stored: kept(...Array.from({ length: 199 }, (_, i) => ({ id: `p${i}`, name: `Étude ${i + 1}` }))) })
+
+  test('says how many of the shared pieces found a place', async ({ page }) => {
+    const rows = ['A', 'B', 'C'].map((name) => [name, 90, 4, 'q', '1', 'annn'])
+    await page.goto(`./#pieces=${Buffer.from(JSON.stringify([1, ...rows])).toString('base64url')}`)
+    await toast(page).getByRole('button', { name: '加入' }).click()
+    await expect(toast(page)).toContainText('已加入 1／3 首，最多存 200 首曲目')
+    await page.goto(`./#pieces=${Buffer.from(JSON.stringify([1, ...rows.slice(1)])).toString('base64url')}`)
+    await toast(page).getByRole('button', { name: '加入' }).click()
+    await expect(toast(page)).toContainText('最多存 200 首曲目')
+    await expect(toast(page)).not.toContainText('已')
   })
 })
 

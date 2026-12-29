@@ -288,11 +288,12 @@ export class MetronomeEngine {
 
   /**
    * Hand over every click that is due soon. The timer calls this; so does each frame the page
-   * draws, because one that was held up draws first and hears the timer afterwards.
+   * draws, because one that was held up draws first and hears the timer afterwards. Either may
+   * still come from the last run while a new start waits for the device: not before that is ready.
    */
   readonly schedule = (): void => {
     const ctx = this.ctx
-    if (!ctx || !this.running) return
+    if (!ctx || !this.scheduling) return
     if (this.clockStalled(ctx)) return this.lose(ctx)
 
     const lookahead = document.hidden ? HIDDEN_LOOKAHEAD : LOOKAHEAD
